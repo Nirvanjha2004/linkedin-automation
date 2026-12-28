@@ -15,7 +15,7 @@ interface CSVUploaderProps {
 export default function CSVUploader({ campaignId, onSuccess }: CSVUploaderProps) {
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [result, setResult] = useState<{ inserted: number; duplicates: number; invalid: number; total_rows: number } | null>(null);
+  const [result, setResult] = useState<{ inserted: number; duplicates: number; blacklisted?: number; invalid: number; total_rows: number } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [upgradeModal, setUpgradeModal] = useState<{ reason: string; cost: number } | null>(null);
 
@@ -123,6 +123,12 @@ export default function CSVUploader({ campaignId, onSuccess }: CSVUploaderProps)
               <p className="text-xs text-zinc-500 mt-0.5">Duplicates</p>
             </div>
           </div>
+          {result.blacklisted ? (
+            <div className="flex items-center gap-1.5 mt-2 text-xs text-amber-700">
+              <AlertCircle className="h-3.5 w-3.5" />
+              {result.blacklisted} leads skipped (matched Do-Not-Contact blacklist)
+            </div>
+          ) : null}
           {result.invalid > 0 && (
             <div className="flex items-center gap-1.5 mt-2 text-xs text-amber-600">
               <AlertCircle className="h-3.5 w-3.5" />

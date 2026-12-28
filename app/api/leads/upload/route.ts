@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import Papa from 'papaparse';
 import { CSVRow } from '@/types';
 import { checkLeadUpload } from '@/lib/billing/entitlement';
+import { filterLeadsForImport, type BlacklistEntry } from '@/lib/leads/hygiene';
 
 const LINKEDIN_URL_PATTERN = /linkedin\.com\/(in|pub)\//i;
 
@@ -122,16 +123,32 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Fetch existing linkedin_urls for this campaign to detect duplicates manually
-    const { data: existing } = await supabase
-      .from('leads')
-      .select('linkedin_url')
-      .eq('campaign_id', campaignId);
+    // Cross-campaign deduplication: fetch existing linkedin_urls across ALL user campaigns
+    const { data: userCampaigns } = await supabase
+      .from('campaigns')
+      .select('id')
+      .eq('user_id', user.id);
 
-    const existingUrls = new Set((existing || []).map((r: { linkedin_url: string }) => r.linkedin_url));
+    const userCampaignIds = (userCampaigns ?? []).map((c: { id: string }) => c.id);
 
-    const newLeads = leadsToInsert.filter(l => !existingUrls.has(l.linkedin_url));
-    const duplicates = leadsToInsert.length - newLeads.length;
+    const { data: existing } = userCampaignIds.length
+      ? await supabase
+          .from('leads')
+          .select('linkedin_url')
+          .in('campaign_id', userCampaignIds)
+      : { data: [] };
+
+    // Global Do-Not-Contact blacklist (gracefully skip if migration not yet applied)
+    const { data: blacklistRows } = await supabase
+      .from('lead_blacklist')
+      .select('entry_type, value')
+      .eq('user_id', user.id);
+
+    const { accepted: newLeads, duplicates, blacklisted } = filterLeadsForImport(
+      leadsToInsert,
+      (existing || []).map((r: { linkedin_url: string }) => r.linkedin_url),
+      (blacklistRows ?? []) as BlacklistEntry[]
+    );
 
     // Entitlement check: enforce free plan lead limit
     const entitlement = await checkLeadUpload(user.id, newLeads.length);
@@ -163,6 +180,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       inserted,
       duplicates,
+      blacklisted,
       invalid: invalidCount,
       total_rows: rows.length,
     });

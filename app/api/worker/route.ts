@@ -114,9 +114,14 @@ export async function POST(request: NextRequest) {
         let errorMsg = '';
 
         if (action.type === 'connection_request') {
+          const rawNote = action.payload.message as string | null | undefined;
+          const note =
+            rawNote && action.payload.lead
+              ? personalizeMessage(rawNote, action.payload.lead).trim().slice(0, 300)
+              : rawNote ?? undefined;
           const result = await client.sendConnectionRequest({
             linkedin_url: action.payload.linkedin_url,
-            message: action.payload.message ?? undefined,
+            message: note,
           });
 
           // Always enrich lead from profile data when available

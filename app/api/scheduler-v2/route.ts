@@ -277,7 +277,7 @@ async function findNextAction(
     for (const campaign of campaigns) {
       const { data: pendingLead } = await supabase
         .from('leads')
-        .select('id, linkedin_url, campaign_id')
+        .select('id, linkedin_url, campaign_id, first_name, last_name, full_name, company, title, email, custom_fields')
         .eq('campaign_id', campaign.id)
         .eq('status', 'pending')
         .order('created_at', { ascending: true })
@@ -293,6 +293,15 @@ async function findNextAction(
           payload: {
             linkedin_url: pendingLead.linkedin_url,
             message: campaign.message_templates?.connection_request ?? null,
+            lead: {
+              first_name: pendingLead.first_name,
+              last_name: pendingLead.last_name,
+              full_name: pendingLead.full_name,
+              company: pendingLead.company,
+              title: pendingLead.title,
+              email: pendingLead.email,
+              custom_fields: pendingLead.custom_fields,
+            },
           },
         };
       }
@@ -305,7 +314,7 @@ async function findNextAction(
 
     const { data: lead } = await supabase
       .from('leads')
-      .select('id, linkedin_url, campaign_id, provider_id, first_name, last_name, full_name, company, title')
+      .select('id, linkedin_url, campaign_id, provider_id, first_name, last_name, full_name, company, title, email, custom_fields')
       .eq('campaign_id', campaign.id)
       .eq('status', 'connected')
       .order('connected_at', { ascending: true })
@@ -322,7 +331,7 @@ async function findNextAction(
           linkedin_url: lead.linkedin_url,
           provider_id: lead.provider_id ?? undefined,
           template: campaign.message_templates.initial_message,
-          lead: { first_name: lead.first_name, last_name: lead.last_name, full_name: lead.full_name, company: lead.company, title: lead.title },
+          lead: { first_name: lead.first_name, last_name: lead.last_name, full_name: lead.full_name, company: lead.company, title: lead.title, email: lead.email, custom_fields: lead.custom_fields },
         },
       };
     }
@@ -335,7 +344,7 @@ async function findNextAction(
 
     const { data: lead } = await supabase
       .from('leads')
-      .select('id, linkedin_url, campaign_id, provider_id, first_name, last_name, full_name, company, title')
+      .select('id, linkedin_url, campaign_id, provider_id, first_name, last_name, full_name, company, title, email, custom_fields')
       .eq('campaign_id', campaign.id)
       .eq('status', 'message_sent')
       .lt('message_sent_at', cutoff)
@@ -353,7 +362,7 @@ async function findNextAction(
           linkedin_url: lead.linkedin_url,
           provider_id: lead.provider_id ?? undefined,
           template: campaign.message_templates.follow_up_1,
-          lead: { first_name: lead.first_name, last_name: lead.last_name, full_name: lead.full_name, company: lead.company, title: lead.title },
+          lead: { first_name: lead.first_name, last_name: lead.last_name, full_name: lead.full_name, company: lead.company, title: lead.title, email: lead.email, custom_fields: lead.custom_fields },
         },
       };
     }
@@ -366,7 +375,7 @@ async function findNextAction(
 
     const { data: lead } = await supabase
       .from('leads')
-      .select('id, linkedin_url, campaign_id, provider_id, first_name, last_name, full_name, company, title')
+      .select('id, linkedin_url, campaign_id, provider_id, first_name, last_name, full_name, company, title, email, custom_fields')
       .eq('campaign_id', campaign.id)
       .eq('status', 'followup_1_sent')
       .lt('follow_up_1_sent_at', cutoff)
@@ -384,7 +393,7 @@ async function findNextAction(
           linkedin_url: lead.linkedin_url,
           provider_id: lead.provider_id ?? undefined,
           template: campaign.message_templates.follow_up_2,
-          lead: { first_name: lead.first_name, last_name: lead.last_name, full_name: lead.full_name, company: lead.company, title: lead.title },
+          lead: { first_name: lead.first_name, last_name: lead.last_name, full_name: lead.full_name, company: lead.company, title: lead.title, email: lead.email, custom_fields: lead.custom_fields },
         },
       };
     }
