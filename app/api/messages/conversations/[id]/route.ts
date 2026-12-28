@@ -24,7 +24,7 @@ export async function GET(
         lead_id,
         unread_count,
         last_message_at,
-        leads!inner(id, full_name, first_name, last_name, profile_pic_url, status),
+        leads!inner(id, full_name, first_name, last_name, profile_pic_url, status, tags),
         linkedin_accounts!inner(id, name)
       `)
       .eq('id', id)
@@ -72,6 +72,7 @@ export async function GET(
           name: lead?.full_name || [lead?.first_name, lead?.last_name].filter(Boolean).join(' ') || 'Unknown lead',
           profile_pic_url: lead?.profile_pic_url,
           status: lead?.status,
+          tags: Array.isArray(lead?.tags) ? lead.tags : [],
         },
         account: {
           id: account?.id,

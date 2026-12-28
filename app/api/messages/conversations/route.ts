@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
         unread_count,
         last_message_at,
         updated_at,
-        leads!inner(id, full_name, first_name, last_name, profile_pic_url, status),
+        leads!inner(id, full_name, first_name, last_name, profile_pic_url, status, tags),
         linkedin_accounts!inner(id, name)
       `, { count: 'exact' })
       .eq('user_id', user.id)
@@ -96,6 +96,7 @@ export async function GET(request: NextRequest) {
           name: leadName,
           profile_pic_url: lead?.profile_pic_url,
           status: lead?.status,
+          tags: Array.isArray(lead?.tags) ? lead.tags : [],
         },
         account: {
           id: account?.id,

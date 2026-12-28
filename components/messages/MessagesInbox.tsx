@@ -6,8 +6,20 @@ import { toast } from 'sonner';
 import {
   RefreshCw, Send, Loader2, MessageSquare, CalendarDays,
   Bold, Italic, Underline, List, Link as LinkIcon, ChevronDown,
+  Search, Sparkles, Tag,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { createClient } from '@/lib/supabase/client';
+import {
+  PIPELINE_STAGES,
+  STAGE_COLORS,
+  REPLY_SNIPPETS,
+  filterConversations,
+  getLeadStage,
+  toggleLeadStageTag,
+  formatReplySnippet,
+  type PipelineStage,
+} from '@/lib/inbox/helpers';
 import { LinkedInAccount } from '@/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -17,7 +29,7 @@ interface ConversationSummary {
   unread_count: number;
   last_message_at: string | null;
   last_message_preview: string;
-  lead: { id: string; name: string; profile_pic_url?: string | null; status: string };
+  lead: { id: string; name: string; profile_pic_url?: string | null; status: string; tags?: string[] };
   account: { id: string; name: string };
 }
 
@@ -33,7 +45,7 @@ interface MessageItem {
 
 interface ConversationDetails {
   id: string;
-  lead: { id: string; name: string; profile_pic_url?: string | null; status: string };
+  lead: { id: string; name: string; profile_pic_url?: string | null; status: string; tags?: string[] };
   account: { id: string; name: string };
 }
 
@@ -134,6 +146,7 @@ function ConvItem({
   active: boolean;
   onClick: () => void;
 }) {
+  const stage = getLeadStage(conv.lead.tags);
   return (
     <button
       onClick={onClick}
@@ -153,7 +166,14 @@ function ConvItem({
         <p className="text-xs text-zinc-500 truncate leading-snug">
           {conv.last_message_preview || 'No messages yet'}
         </p>
-        <p className="text-[11px] text-zinc-400 mt-0.5 truncate">{conv.account.name}</p>
+        <div className="flex items-center gap-1.5 mt-1">
+          <p className="text-[11px] text-zinc-400 truncate">{conv.account.name}</p>
+          {stage && (
+            <span className={cn('inline-flex items-center px-1.5 py-0 rounded-full text-[10px] font-medium ring-1 ring-inset shrink-0', STAGE_COLORS[stage])}>
+              {stage}
+            </span>
+          )}
+        </div>
       </div>
       {conv.unread_count > 0 && (
         <span className="shrink-0 h-4 min-w-4 px-1 rounded-full bg-indigo-600 text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
@@ -294,6 +314,11 @@ export default function MessagesInbox() {
   const [selectedAccountId, setSelectedAccountId] = useState('all');
   const [fromDate, setFromDate] = useState(thirtyDaysAgo());
   const [toDate, setToDate] = useState(new Date().toISOString().split('T')[0]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [stageFilter, setStageFilter] = useState<PipelineStage | 'all'>('all');
+  const [showSnippets, setShowSnippets] = useState(false);
+  const [updatingStage, setUpdatingStage] = useState(false);
 
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
@@ -317,6 +342,16 @@ export default function MessagesInbox() {
   );
 
   const messageGroups = useMemo(() => groupByDate(sortedMessages), [sortedMessages]);
+
+  const visibleConversations = useMemo(
+    () =>
+      filterConversations(conversations, {
+        search: searchQuery,
+        unreadOnly,
+        stage: stageFilter,
+      }),
+    [conversations, searchQuery, unreadOnly, stageFilter],
+  );
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -389,6 +424,72 @@ export default function MessagesInbox() {
 
   useEffect(() => { void fetchAccounts(); }, [fetchAccounts]);
   useEffect(() => { setConversationPage(1); void fetchConversations(1, false); }, [fetchConversations]);
+
+  // ── Realtime subscription for live incoming messages & conversation updates ─
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel('inbox-realtime')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages' },
+        (payload) => {
+          const incoming = payload.new as MessageItem & { conversation_id?: string };
+          if (incoming.conversation_id && activeConversationRef.current?.id === incoming.conversation_id) {
+            setMessages((prev) =>
+              prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
+            );
+          }
+          void fetchConversations(1, false);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'conversations' },
+        () => {
+          void fetchConversations(1, false);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [fetchConversations]);
+
+  const handleToggleStage = async (stage: PipelineStage) => {
+    if (!activeConversation || updatingStage) return;
+    const nextTags = toggleLeadStageTag(activeConversation.lead.tags, stage);
+    setUpdatingStage(true);
+    try {
+      await axios.patch(`/api/leads/${activeConversation.lead.id}`, { tags: nextTags });
+      setActiveConversation((prev) =>
+        prev ? { ...prev, lead: { ...prev.lead, tags: nextTags } } : prev
+      );
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.lead.id === activeConversation.lead.id
+            ? { ...c, lead: { ...c.lead, tags: nextTags } }
+            : c
+        )
+      );
+      toast.success(nextTags.includes(stage) ? `Marked as ${stage}` : 'Stage cleared');
+    } catch {
+      toast.error('Failed to update lead stage');
+    } finally {
+      setUpdatingStage(false);
+    }
+  };
+
+  const insertSnippet = (body: string) => {
+    if (!activeConversation || !editorRef.current) return;
+    const text = formatReplySnippet(body, activeConversation.lead.name);
+    editorRef.current.focus();
+    editorRef.current.textContent = editorRef.current.textContent
+      ? `${editorRef.current.textContent}\n${text}`
+      : text;
+    setShowSnippets(false);
+  };
 
   // ── Actions ──────────────────────────────────────────────────────────────────
 
@@ -495,17 +596,54 @@ export default function MessagesInbox() {
       <div className="flex flex-1 min-h-0">
 
         {/* ── Left: conversation list ── */}
-        <div className="w-[280px] shrink-0 border-r border-zinc-100 flex flex-col min-h-0">
-          {/* List header */}
-          <div className="px-4 py-2.5 border-b border-zinc-100 shrink-0">
-            <p className="text-xs font-medium text-zinc-400 uppercase tracking-wide">
-              Conversations
-              {conversations.length > 0 && (
-                <span className="ml-1.5 text-zinc-300 font-normal normal-case tracking-normal">
-                  {conversations.length}
-                </span>
-              )}
-            </p>
+        <div className="w-[300px] shrink-0 border-r border-zinc-100 flex flex-col min-h-0">
+          {/* List header + Search & Filters */}
+          <div className="px-3 py-2.5 border-b border-zinc-100 space-y-2 shrink-0">
+            <div className="flex items-center justify-between px-1">
+              <p className="text-xs font-medium text-zinc-400 uppercase tracking-wide">
+                Conversations
+                {visibleConversations.length > 0 && (
+                  <span className="ml-1.5 text-zinc-300 font-normal normal-case tracking-normal">
+                    {visibleConversations.length}
+                  </span>
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={() => setUnreadOnly((v) => !v)}
+                className={cn(
+                  'px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors',
+                  unreadOnly
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200'
+                )}
+              >
+                Unread
+              </button>
+            </div>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search leads or messages..."
+                className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-zinc-200 text-xs text-zinc-700 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div className="relative">
+              <select
+                value={stageFilter}
+                onChange={(e) => setStageFilter(e.target.value as PipelineStage | 'all')}
+                className="w-full h-7 appearance-none pl-2.5 pr-7 rounded-lg border border-zinc-200 text-[11px] text-zinc-600 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="all">All pipeline stages</option>
+                {PIPELINE_STAGES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-zinc-400 pointer-events-none" />
+            </div>
           </div>
 
           {/* List body */}
@@ -513,11 +651,11 @@ export default function MessagesInbox() {
             <div className="flex-1 overflow-hidden divide-y divide-zinc-50">
               {Array.from({ length: 6 }).map((_, i) => <ConvSkeleton key={i} />)}
             </div>
-          ) : conversations.length === 0 ? (
+          ) : visibleConversations.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
               <MessageSquare className="h-8 w-8 text-zinc-200 mb-2" />
               <p className="text-sm font-medium text-zinc-500 mb-0.5">No conversations</p>
-              <p className="text-xs text-zinc-400">Try adjusting the date range</p>
+              <p className="text-xs text-zinc-400">Try adjusting your search or filters</p>
             </div>
           ) : (
             <>
@@ -528,7 +666,7 @@ export default function MessagesInbox() {
                 </div>
               )}
               <div className="flex-1 min-h-0 overflow-y-auto scrollbar-hide divide-y divide-zinc-50">
-                {conversations.map(conv => (
+                {visibleConversations.map(conv => (
                   <ConvItem
                     key={conv.id}
                     conv={conv}
@@ -568,15 +706,41 @@ export default function MessagesInbox() {
           ) : (
             <>
               {/* Chat header */}
-              <div className="px-5 py-3.5 border-b border-zinc-100 bg-white flex items-center gap-3 shrink-0">
-                <Avatar name={activeConversation.lead.name} />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-zinc-900 truncate leading-snug">
-                    {activeConversation.lead.name}
-                  </p>
-                  <p className="text-xs text-zinc-400 truncate leading-snug">
-                    via {activeConversation.account.name}
-                  </p>
+              <div className="px-5 py-3.5 border-b border-zinc-100 bg-white flex items-center justify-between gap-3 flex-wrap shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar name={activeConversation.lead.name} />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-zinc-900 truncate leading-snug">
+                      {activeConversation.lead.name}
+                    </p>
+                    <p className="text-xs text-zinc-400 truncate leading-snug">
+                      via {activeConversation.account.name}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Pipeline stage quick-tagger */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <Tag className="h-3.5 w-3.5 text-zinc-400 mr-0.5" />
+                  {PIPELINE_STAGES.map((stage) => {
+                    const isSelected = getLeadStage(activeConversation.lead.tags) === stage;
+                    return (
+                      <button
+                        key={stage}
+                        type="button"
+                        disabled={updatingStage}
+                        onClick={() => void handleToggleStage(stage)}
+                        className={cn(
+                          'px-2 py-0.5 rounded-full text-[11px] font-medium ring-1 ring-inset transition-all',
+                          isSelected
+                            ? STAGE_COLORS[stage]
+                            : 'bg-white text-zinc-500 ring-zinc-200 hover:bg-zinc-50'
+                        )}
+                      >
+                        {stage}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -616,24 +780,54 @@ export default function MessagesInbox() {
 
               {/* Composer */}
               <div className="border-t border-zinc-100 bg-white shrink-0">
-                {/* Formatting toolbar */}
-                <div className="flex items-center gap-0.5 px-4 pt-3 pb-1 border-b border-zinc-50">
-                  {([
-                    ['bold', Bold, 'Bold'],
-                    ['italic', Italic, 'Italic'],
-                    ['underline', Underline, 'Underline'],
-                    ['insertUnorderedList', List, 'Bullet list'],
-                    ['createLink', LinkIcon, 'Insert link'],
-                  ] as const).map(([cmd, Icon, label]) => (
+                {/* Formatting toolbar + Quick Reply Snippets */}
+                <div className="relative flex items-center justify-between px-4 pt-3 pb-1 border-b border-zinc-50">
+                  <div className="flex items-center gap-0.5">
+                    {([
+                      ['bold', Bold, 'Bold'],
+                      ['italic', Italic, 'Italic'],
+                      ['underline', Underline, 'Underline'],
+                      ['insertUnorderedList', List, 'Bullet list'],
+                      ['createLink', LinkIcon, 'Insert link'],
+                    ] as const).map(([cmd, Icon, label]) => (
+                      <button
+                        key={cmd}
+                        onClick={() => runCmd(cmd)}
+                        title={label}
+                        className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors"
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative">
                     <button
-                      key={cmd}
-                      onClick={() => runCmd(cmd)}
-                      title={label}
-                      className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors"
+                      type="button"
+                      onClick={() => setShowSnippets((v) => !v)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-indigo-600 hover:bg-indigo-50 transition-colors"
                     >
-                      <Icon className="h-3.5 w-3.5" />
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Snippets
                     </button>
-                  ))}
+                    {showSnippets && (
+                      <div className="absolute right-0 bottom-full mb-1 w-72 bg-white rounded-xl border border-zinc-200 shadow-lg p-1.5 z-20 space-y-0.5">
+                        {REPLY_SNIPPETS.map((snippet) => (
+                          <button
+                            key={snippet.label}
+                            type="button"
+                            onClick={() => insertSnippet(snippet.body)}
+                            className="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-50 transition-colors"
+                          >
+                            <p className="text-xs font-semibold text-zinc-800">{snippet.label}</p>
+                            <p className="text-[11px] text-zinc-400 truncate mt-0.5">
+                              {formatReplySnippet(snippet.body, activeConversation.lead.name)}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Editable area */}
