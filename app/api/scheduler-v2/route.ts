@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { isValidCronRequest, cronUnauthorized } from '@/lib/cron-auth';
 import { isWithinOperationalWindow, sortCampaignsByPriority } from '@/lib/scheduler/schedule';
+import { getEffectiveDailyLimit, WEEKLY_CONNECTION_LIMIT } from '@/lib/scheduler/safety';
 import type { CampaignSchedule } from '@/types';
 
 const MIN_DELAY_MS = 30 * 1000;
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
     // 1. Get all active LinkedIn accounts
     const { data: accounts, error: accountsError } = await supabase
       .from('linkedin_accounts')
-      .select('id, is_active')
+      .select('id, is_active, created_at')
       .eq('is_active', true);
 
     if (accountsError) throw accountsError;
@@ -152,19 +153,28 @@ export async function POST(request: NextRequest) {
 
         const campaignIds = accountCampaigns.map((c) => c.id);
 
-        // 5. Count connection_request actions already completed today for this account
-        //    (real-time count — no stale counter, no reset cron required)
+        // 5. Count connection_request actions completed today AND over the rolling 7 days
         const todayStart = startOfTodayUTC();
-        const { count: connectionsSentToday } = await supabase
-          .from('action_queue')
-          .select('id', { count: 'exact', head: true })
-          .eq('account_id', account.id)
-          .eq('type', 'connection_request')
-          .eq('status', 'completed')
-          .gte('executed_at', todayStart);
+        const weekStart = daysAgo(7);
+        const [{ count: connectionsSentToday }, { count: connectionsSentThisWeek }] = await Promise.all([
+          supabase
+            .from('action_queue')
+            .select('id', { count: 'exact', head: true })
+            .eq('account_id', account.id)
+            .eq('type', 'connection_request')
+            .eq('status', 'completed')
+            .gte('executed_at', todayStart),
+          supabase
+            .from('action_queue')
+            .select('id', { count: 'exact', head: true })
+            .eq('account_id', account.id)
+            .eq('type', 'connection_request')
+            .eq('status', 'completed')
+            .gte('executed_at', weekStart),
+        ]);
 
         // Daily limit = highest valid daily_limit across the account's active campaigns,
-        // falling back to the platform default (100) if not configured.
+        // further bounded by account warm-up safety ramp.
         const maxCampaignLimit = accountCampaigns.reduce((max, c) => {
           const campaignLimit =
             typeof c.daily_limit === 'number' && c.daily_limit > 0
@@ -172,9 +182,12 @@ export async function POST(request: NextRequest) {
               : 0;
           return Math.max(max, campaignLimit);
         }, 0);
-        const dailyLimit = maxCampaignLimit > 0 ? maxCampaignLimit : DEFAULT_DAILY_CONNECTION_LIMIT;
+        const configuredLimit = maxCampaignLimit > 0 ? maxCampaignLimit : DEFAULT_DAILY_CONNECTION_LIMIT;
+        const dailyLimit = getEffectiveDailyLimit(account.created_at, configuredLimit, currentTime);
 
-        const dailyLimitReached = (connectionsSentToday ?? 0) >= dailyLimit;
+        const dailyLimitReached =
+          (connectionsSentToday ?? 0) >= dailyLimit ||
+          (connectionsSentThisWeek ?? 0) >= WEEKLY_CONNECTION_LIMIT;
 
         // 6. Find the highest-priority action to queue
         const action = await findNextAction(

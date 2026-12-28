@@ -4,6 +4,11 @@ import { createLinkedInClient, LeadProfileData } from '@/lib/linkedin/client';
 import { isValidCronRequest, cronUnauthorized } from '@/lib/cron-auth';
 import { personalizeMessage } from '@/lib/scheduler/personalizer';
 import { getRetryRollbackStatus } from '@/lib/scheduler/worker-helpers';
+import {
+  getBackoffDelayMs,
+  shouldDeactivateAccount,
+  STUCK_JOB_TIMEOUT_MINUTES,
+} from '@/lib/scheduler/safety';
 import { decryptSecret, encryptSecret } from '@/lib/crypto';
 
 const MESSAGE_ACTION_TYPES = ['send_message', 'send_followup_1', 'send_followup_2'] as const;
@@ -24,6 +29,16 @@ export async function POST(request: NextRequest) {
   const currentTime = new Date();
 
   try {
+    // 0. Stuck-job reaper: reclaim actions left in 'processing' beyond timeout
+    const stuckCutoff = new Date(
+      currentTime.getTime() - STUCK_JOB_TIMEOUT_MINUTES * 60 * 1000
+    ).toISOString();
+    await supabase
+      .from('action_queue')
+      .update({ status: 'queued', error_message: 'reclaimed_stuck_job' })
+      .eq('status', 'processing')
+      .lt('execute_at', stuckCutoff);
+
     // 1. Fetch all queued actions whose execute_at time has passed
     const { data: readyActions, error: fetchError } = await supabase
       .from('action_queue')
@@ -258,7 +273,42 @@ export async function POST(request: NextRequest) {
           processed++;
           results.push({ actionId: action.id, status: 'completed' });
         } else {
-          // 5. Retry logic with exponential backoff
+          // 5. Account disconnect auto-pause OR retry with smart backoff
+          if (shouldDeactivateAccount(errorMsg)) {
+            await supabase
+              .from('linkedin_accounts')
+              .update({ is_active: false })
+              .eq('id', action.account_id);
+            await supabase
+              .from('campaigns')
+              .update({ status: 'paused' })
+              .eq('linkedin_account_id', action.account_id)
+              .eq('status', 'active');
+            await supabase
+              .from('action_queue')
+              .update({
+                status: 'failed',
+                error_message: errorMsg,
+                executed_at: currentTime.toISOString(),
+              })
+              .eq('id', action.id);
+            await supabase
+              .from('leads')
+              .update({ status: getRetryRollbackStatus(action.type) })
+              .eq('id', action.lead_id);
+            await supabase.from('action_logs').insert({
+              campaign_id: action.campaign_id,
+              lead_id: action.lead_id,
+              action_type: action.type,
+              status: 'failed',
+              error_message: 'account_disconnected: account deactivated and campaigns paused',
+            });
+
+            failed++;
+            results.push({ actionId: action.id, status: 'account_paused', error: errorMsg });
+            continue;
+          }
+
           const { data: current } = await supabase
             .from('action_queue').select('retry_count').eq('id', action.id).single();
 
@@ -271,7 +321,7 @@ export async function POST(request: NextRequest) {
             error_message: errorMsg,
             execute_at: isFinal
               ? currentTime.toISOString()
-              : new Date(currentTime.getTime() + Math.pow(2, retryCount) * 60 * 1000).toISOString(),
+              : new Date(currentTime.getTime() + getBackoffDelayMs(errorMsg, retryCount)).toISOString(),
           }).eq('id', action.id);
 
           if (isFinal) {

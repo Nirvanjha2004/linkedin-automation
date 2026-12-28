@@ -11,7 +11,7 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const [campaignsRes, leadsRes] = await Promise.all([
+    const [campaignsRes, leadsRes, accountsRes] = await Promise.all([
       supabase
         .from('campaigns')
         .select('id, name, status, actions_today, actions_total, daily_limit, created_at')
@@ -22,10 +22,17 @@ export async function GET() {
         .from('leads')
         .select('status, campaigns!inner(user_id)')
         .eq('campaigns.user_id', user.id),
+
+      supabase
+        .from('linkedin_accounts')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .eq('is_active', true),
     ]);
 
     const campaigns = campaignsRes.data ?? [];
     const leads = leadsRes.data ?? [];
+    const connected_accounts = accountsRes.count ?? 0;
 
     const CONNECTED_STATUSES = ['connected', 'message_sent', 'followup_1_sent', 'followup_2_sent', 'replied', 'completed'];
     const MESSAGED_STATUSES  = ['message_sent', 'followup_1_sent', 'followup_2_sent', 'replied', 'completed'];
@@ -38,6 +45,7 @@ export async function GET() {
       stats: {
         total_campaigns: campaigns.length,
         active_campaigns: campaigns.filter((c: { status: string }) => c.status === 'active').length,
+        connected_accounts,
         total_leads: leads.length,
         connections_sent,
         messages_sent,

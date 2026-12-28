@@ -198,8 +198,8 @@ function ProfileSection({ user }: { user: UserData | null }) {
       >
         <div className="divide-y divide-zinc-50">
           {[
-            ['Max connections per hour',    '20'],
-            ['Max connections per day',     '200'],
+            ['Daily invite warm-up cap',    '15 → 50 / day'],
+            ['Rolling weekly invite cap',   '150 / week'],
             ['Min delay between actions',   '30–90 seconds'],
             ['Connection note max length',  '300 characters'],
           ].map(([label, value]) => (
@@ -487,7 +487,22 @@ function SecuritySection({ user }: { user: UserData | null }) {
         description="This will permanently delete your account, campaigns, and all data. This action cannot be undone."
         confirmLabel="Yes, delete account"
         destructive
-        onConfirm={() => { setShowConfirm(false); toast.error('Account deletion is disabled in this environment'); }}
+        onConfirm={async () => {
+          setShowConfirm(false);
+          try {
+            const res = await fetch('/api/account', { method: 'DELETE' });
+            if (!res.ok) {
+              const data = await res.json().catch(() => ({}));
+              toast.error(data.error || 'Failed to delete account');
+              return;
+            }
+            await supabase.auth.signOut();
+            toast.success('Account deleted');
+            window.location.href = '/login';
+          } catch {
+            toast.error('Failed to delete account');
+          }
+        }}
         onCancel={() => setShowConfirm(false)}
       />
     </div>

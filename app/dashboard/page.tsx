@@ -11,12 +11,13 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
 import {
   Megaphone, Users, UserCheck, MessageSquare,
-  ArrowRight, Plus, Clock,
+  ArrowRight, Plus, Clock, CheckCircle2, Circle,
 } from 'lucide-react';
 
 interface DashboardData {
   total_campaigns: number;
   active_campaigns: number;
+  connected_accounts: number;
   total_leads: number;
   connections_sent: number;
   messages_sent: number;
@@ -83,9 +84,10 @@ export default function DashboardPage() {
     try {
       const { data } = await axios.get('/api/dashboard');
       setData({
-        total_campaigns:   data.stats.total_campaigns,
-        active_campaigns:  data.stats.active_campaigns,
-        total_leads:       data.stats.total_leads,
+        total_campaigns:    data.stats.total_campaigns,
+        active_campaigns:   data.stats.active_campaigns,
+        connected_accounts: data.stats.connected_accounts ?? 0,
+        total_leads:        data.stats.total_leads,
         connections_sent:  data.stats.connections_sent,
         messages_sent:     data.stats.messages_sent,
         replied:           data.stats.replied,
@@ -115,6 +117,41 @@ export default function DashboardPage() {
           <DashboardSkeleton />
         ) : (
           <>
+            {/* Onboarding checklist — shown until all 4 setup steps are completed */}
+            {data && (
+              data.connected_accounts === 0 ||
+              data.total_campaigns === 0 ||
+              data.total_leads === 0 ||
+              data.active_campaigns === 0
+            ) && (
+              <SectionCard title="Getting Started" description="Complete these steps to launch your first automated outreach">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {[
+                    { label: 'Connect LinkedIn account', done: data.connected_accounts > 0, href: '/dashboard/accounts' },
+                    { label: 'Create a campaign',        done: data.total_campaigns > 0,    href: '/dashboard/campaigns/new' },
+                    { label: 'Import leads via CSV',     done: data.total_leads > 0,        href: '/dashboard/campaigns' },
+                    { label: 'Activate campaign',        done: data.active_campaigns > 0,   href: '/dashboard/campaigns' },
+                  ].map((step) => (
+                    <Link
+                      key={step.label}
+                      href={step.href}
+                      className={cn(
+                        'flex items-center gap-2.5 p-3 rounded-lg border text-xs font-medium transition-colors',
+                        step.done
+                          ? 'bg-emerald-50/60 border-emerald-200 text-emerald-700'
+                          : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:border-indigo-300 hover:bg-indigo-50/40'
+                      )}
+                    >
+                      {step.done
+                        ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                        : <Circle className="h-4 w-4 text-zinc-300 shrink-0" />}
+                      <span>{step.label}</span>
+                    </Link>
+                  ))}
+                </div>
+              </SectionCard>
+            )}
+
             {/* Stats */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <StatCard

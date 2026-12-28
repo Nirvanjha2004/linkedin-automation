@@ -264,50 +264,18 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 export default function AnalyticsPage() {
   const [campaigns, setCampaigns] = useState<CampaignStat[]>([]);
   const [loading, setLoading] = useState(true);
+  const [range, setRange] = useState<'7' | '30' | '90' | 'all'>('30');
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (selectedRange: string) => {
+    setLoading(true);
     try {
-      const { data } = await axios.get('/api/campaigns');
-      const cams: CampaignStat[] = data.campaigns || [];
-
-      // Fetch all leads in one shot instead of N+1 per-campaign requests
-      const { data: leadsData } = await axios.get('/api/leads?limit=10000');
-      const allLeads: Array<{ campaign_id: string; status: string }> = leadsData.leads || [];
-
-      // Group lead counts by campaign_id
-      type LeadStats = { total_leads: number; connected: number; message_sent: number; replied: number; failed: number };
-      const leadsByCampaign = new Map<string, LeadStats>();
-      for (const lead of allLeads) {
-        if (!leadsByCampaign.has(lead.campaign_id)) {
-          leadsByCampaign.set(lead.campaign_id, {
-            total_leads: 0, connected: 0, message_sent: 0, replied: 0, failed: 0,
-          });
-        }
-        const s = leadsByCampaign.get(lead.campaign_id)!;
-        s.total_leads++;
-        // connected = accepted the request (any status past connection_sent)
-        if (['connected', 'message_sent', 'followup_1_sent', 'followup_2_sent',
-             'replied', 'completed'].includes(lead.status))                       s.connected++;
-        // message_sent = ever received an initial message
-        if (['message_sent', 'followup_1_sent', 'followup_2_sent',
-             'replied', 'completed'].includes(lead.status))                       s.message_sent++;
-        if (lead.status === 'replied')                                            s.replied++;
-        if (lead.status === 'failed')                                             s.failed++;
-      }
-
-      const withStats = cams.map((c) => ({
-        ...c,
-        stats: leadsByCampaign.get(c.id) ?? {
-          total_leads: 0, connected: 0, message_sent: 0, replied: 0, failed: 0,
-        },
-      }));
-
-      setCampaigns(withStats);
+      const { data } = await axios.get(`/api/analytics?days=${selectedRange}`);
+      setCampaigns(data.campaigns || []);
     } catch { /* ignore */ }
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => { fetchData(range); }, [fetchData, range]);
 
   // ── Derived metrics ──────────────────────────────────────────────────────────
 
@@ -332,18 +300,42 @@ export default function AnalyticsPage() {
     { name: 'Pending',   value: Math.max(0, totalLeads - totalConnected) },
   ].filter(d => d.value > 0);
 
+  const rangeSelector = (
+    <div className="inline-flex items-center rounded-lg border border-zinc-200 bg-white p-0.5">
+      {([
+        ['7', '7d'],
+        ['30', '30d'],
+        ['90', '90d'],
+        ['all', 'All'],
+      ] as const).map(([value, label]) => (
+        <button
+          key={value}
+          onClick={() => setRange(value)}
+          className={cn(
+            'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+            range === value
+              ? 'bg-indigo-600 text-white'
+              : 'text-zinc-500 hover:text-zinc-900'
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
   // ── Render ───────────────────────────────────────────────────────────────────
 
   if (loading) return (
     <div>
-      <PageHeader title="Analytics" subtitle="Campaign performance overview" />
+      <PageHeader title="Analytics" subtitle="Campaign performance overview" actions={rangeSelector} />
       <PageSkeleton />
     </div>
   );
 
   return (
     <div>
-      <PageHeader title="Analytics" subtitle="Campaign performance overview" />
+      <PageHeader title="Analytics" subtitle="Campaign performance overview" actions={rangeSelector} />
 
       <div className="p-8 space-y-10">
 

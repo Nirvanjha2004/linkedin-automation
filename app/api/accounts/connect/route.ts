@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { bootstrapSession, getOwnProfile } from '@/lib/linkedin/client';
 import { checkAccountConnect, updateAccountCounters } from '@/lib/billing/entitlement';
 import { encryptSecret } from '@/lib/crypto';
+import { connectAccountSchema } from '@/lib/validation/schemas';
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,11 +14,14 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const liAt: string | undefined = body?.li_at?.trim();
-
-    if (!liAt) {
-      return NextResponse.json({ error: 'li_at is required' }, { status: 400 });
+    const parsed = connectAccountSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'li_at is required' },
+        { status: 400 }
+      );
     }
+    const liAt = parsed.data.li_at;
 
     // Entitlement check: enforce free plan account limit
     const entitlement = await checkAccountConnect(user.id);

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createLinkedInClient } from '@/lib/linkedin/client';
 import { decryptSecret } from '@/lib/crypto';
+import { sendMessageSchema } from '@/lib/validation/schemas';
 
 function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -19,12 +20,20 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const conversationId = body?.conversation_id as string;
-    const contentHtml = String(body?.content_html || '').trim();
-    const contentText = String(body?.content_text || stripHtml(contentHtml)).trim();
+    const parsed = sendMessageSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'conversation_id and content are required' },
+        { status: 400 }
+      );
+    }
 
-    if (!conversationId || !contentText) {
-      return NextResponse.json({ error: 'conversation_id and content are required' }, { status: 400 });
+    const conversationId = parsed.data.conversation_id;
+    const contentHtml = (parsed.data.content_html || '').trim();
+    const contentText = (parsed.data.content_text || stripHtml(contentHtml)).trim();
+
+    if (!contentText) {
+      return NextResponse.json({ error: 'Message content is required' }, { status: 400 });
     }
 
     const { data: conversation, error: conversationError } = await supabase
