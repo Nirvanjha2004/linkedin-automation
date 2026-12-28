@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { buildDailyTimeSeries, buildFunnelStages, type AnalyticsLeadRow } from '@/lib/analytics/metrics';
 
 const CONNECTED_STATUSES = new Set([
   'connected',
@@ -18,8 +19,8 @@ const MESSAGED_STATUSES = new Set([
   'completed',
 ]);
 
-// GET /api/analytics?days=30
-// Server-side campaign & funnel analytics aggregation with date-range filtering
+// GET /api/analytics?days=30&account_id=all
+// Server-side campaign, funnel, and daily time-series analytics with date-range & account filters
 export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient();
@@ -30,26 +31,54 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const daysParam = searchParams.get('days');
-    const days = daysParam && daysParam !== 'all' ? Math.max(1, Math.min(365, parseInt(daysParam, 10) || 30)) : null;
+    const accountId = searchParams.get('account_id');
+    const filterAccountId = accountId && accountId !== 'all' ? accountId : null;
+
+    const days =
+      daysParam && daysParam !== 'all'
+        ? Math.max(1, Math.min(365, parseInt(daysParam, 10) || 30))
+        : null;
     const sinceIso = days ? new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString() : null;
 
-    const { data: campaigns, error: campError } = await supabase
-      .from('campaigns')
-      .select('id, name, status, actions_today, actions_total')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
+    const [accountsRes, campaignsRes] = await Promise.all([
+      supabase
+        .from('linkedin_accounts')
+        .select('id, name')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false }),
+      (() => {
+        let q = supabase
+          .from('campaigns')
+          .select('id, name, status, linkedin_account_id, actions_today, actions_total')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false });
+        if (filterAccountId) q = q.eq('linkedin_account_id', filterAccountId);
+        return q;
+      })(),
+    ]);
 
-    if (campError) throw campError;
+    if (campaignsRes.error) throw campaignsRes.error;
 
-    const campaignList = campaigns ?? [];
+    const accounts = accountsRes.data ?? [];
+    const campaignList = campaignsRes.data ?? [];
+
     if (!campaignList.length) {
-      return NextResponse.json({ campaigns: [], days: daysParam ?? 'all' });
+      return NextResponse.json({
+        campaigns: [],
+        accounts,
+        funnel: buildFunnelStages([]),
+        timeseries: buildDailyTimeSeries([], days ?? 30),
+        days: daysParam ?? 'all',
+        account_id: filterAccountId ?? 'all',
+      });
     }
+
+    const campaignIds = campaignList.map((c) => c.id);
 
     let leadsQuery = supabase
       .from('leads')
-      .select('campaign_id, status, created_at, campaigns!inner(user_id)')
-      .eq('campaigns.user_id', user.id);
+      .select('campaign_id, status, created_at, connection_sent_at, connected_at, message_sent_at, replied_at')
+      .in('campaign_id', campaignIds);
 
     if (sinceIso) {
       leadsQuery = leadsQuery.gte('created_at', sinceIso);
@@ -57,6 +86,8 @@ export async function GET(request: NextRequest) {
 
     const { data: leads, error: leadsError } = await leadsQuery;
     if (leadsError) throw leadsError;
+
+    const leadRows = (leads ?? []) as Array<AnalyticsLeadRow & { campaign_id: string }>;
 
     type LeadStats = {
       total_leads: number;
@@ -67,7 +98,7 @@ export async function GET(request: NextRequest) {
     };
 
     const statsByCampaign = new Map<string, LeadStats>();
-    for (const lead of leads ?? []) {
+    for (const lead of leadRows) {
       let s = statsByCampaign.get(lead.campaign_id);
       if (!s) {
         s = { total_leads: 0, connected: 0, message_sent: 0, replied: 0, failed: 0 };
@@ -91,9 +122,16 @@ export async function GET(request: NextRequest) {
       },
     }));
 
+    const funnel = buildFunnelStages(leadRows);
+    const timeseries = buildDailyTimeSeries(leadRows, days ?? 30);
+
     return NextResponse.json({
       campaigns: enriched,
+      accounts,
+      funnel,
+      timeseries,
       days: daysParam ?? 'all',
+      account_id: filterAccountId ?? 'all',
     });
   } catch (err: unknown) {
     console.error('[analytics] Error:', err);

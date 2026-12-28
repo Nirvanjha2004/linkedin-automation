@@ -6,13 +6,14 @@ import { PageHeader } from '@/components/ui/page-header';
 import { cn } from '@/lib/utils';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend,
+  PieChart, Pie, Cell, Legend, AreaChart, Area,
 } from 'recharts';
 import type { TooltipProps } from 'recharts';
 import {
   TrendingUp, Users, MessageSquare, UserCheck,
-  ArrowUpRight, ArrowDownRight, Minus,
+  ArrowUpRight, ArrowDownRight, Minus, ChevronDown,
 } from 'lucide-react';
+import type { DailySeriesPoint, FunnelStage } from '@/lib/analytics/metrics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -263,19 +264,26 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 export default function AnalyticsPage() {
   const [campaigns, setCampaigns] = useState<CampaignStat[]>([]);
+  const [accounts, setAccounts] = useState<Array<{ id: string; name: string }>>([]);
+  const [funnel, setFunnel] = useState<FunnelStage[]>([]);
+  const [timeseries, setTimeseries] = useState<DailySeriesPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState<'7' | '30' | '90' | 'all'>('30');
+  const [selectedAccountId, setSelectedAccountId] = useState<string>('all');
 
-  const fetchData = useCallback(async (selectedRange: string) => {
+  const fetchData = useCallback(async (selectedRange: string, accountId: string) => {
     setLoading(true);
     try {
-      const { data } = await axios.get(`/api/analytics?days=${selectedRange}`);
+      const { data } = await axios.get(`/api/analytics?days=${selectedRange}&account_id=${accountId}`);
       setCampaigns(data.campaigns || []);
+      setAccounts(data.accounts || []);
+      setFunnel(data.funnel || []);
+      setTimeseries(data.timeseries || []);
     } catch { /* ignore */ }
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { fetchData(range); }, [fetchData, range]);
+  useEffect(() => { fetchData(range, selectedAccountId); }, [fetchData, range, selectedAccountId]);
 
   // ── Derived metrics ──────────────────────────────────────────────────────────
 
@@ -301,26 +309,44 @@ export default function AnalyticsPage() {
   ].filter(d => d.value > 0);
 
   const rangeSelector = (
-    <div className="inline-flex items-center rounded-lg border border-zinc-200 bg-white p-0.5">
-      {([
-        ['7', '7d'],
-        ['30', '30d'],
-        ['90', '90d'],
-        ['all', 'All'],
-      ] as const).map(([value, label]) => (
-        <button
-          key={value}
-          onClick={() => setRange(value)}
-          className={cn(
-            'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
-            range === value
-              ? 'bg-indigo-600 text-white'
-              : 'text-zinc-500 hover:text-zinc-900'
-          )}
-        >
-          {label}
-        </button>
-      ))}
+    <div className="flex items-center gap-2 flex-wrap">
+      {accounts.length > 0 && (
+        <div className="relative">
+          <select
+            value={selectedAccountId}
+            onChange={(e) => setSelectedAccountId(e.target.value)}
+            className="h-8 appearance-none pl-3 pr-7 rounded-lg border border-zinc-200 text-xs text-zinc-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="all">All accounts</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </select>
+          <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-zinc-400 pointer-events-none" />
+        </div>
+      )}
+
+      <div className="inline-flex items-center rounded-lg border border-zinc-200 bg-white p-0.5">
+        {([
+          ['7', '7d'],
+          ['30', '30d'],
+          ['90', '90d'],
+          ['all', 'All'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            onClick={() => setRange(value)}
+            className={cn(
+              'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+              range === value
+                ? 'bg-indigo-600 text-white'
+                : 'text-zinc-500 hover:text-zinc-900'
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 
@@ -386,6 +412,94 @@ export default function AnalyticsPage() {
           <EmptyAnalytics />
         ) : (
           <>
+            {/* ── Time-series & Funnel Drop-off ── */}
+            <section>
+              <SectionLabel>Trends & Funnel</SectionLabel>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                {/* Daily Time-Series AreaChart */}
+                <ChartCard
+                  title="Outreach Activity Over Time"
+                  description="Daily invites sent, connections accepted, messages, and replies"
+                  className="lg:col-span-2"
+                >
+                  <ChartLegend
+                    items={[
+                      { label: 'Invited',  color: '#6366f1' },
+                      { label: 'Accepted', color: '#0ea5e9' },
+                      { label: 'Messaged', color: '#8b5cf6' },
+                      { label: 'Replied',  color: '#10b981' },
+                    ]}
+                  />
+                  <div className="mt-4">
+                    <ResponsiveContainer width="100%" height={240}>
+                      <AreaChart data={timeseries} margin={{ top: 4, right: 8, left: -24, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="0" stroke="#f4f4f5" vertical={false} />
+                        <XAxis
+                          dataKey="label"
+                          tick={{ fontSize: 11, fill: '#a1a1aa' }}
+                          axisLine={false}
+                          tickLine={false}
+                          minTickGap={24}
+                        />
+                        <YAxis
+                          tick={{ fontSize: 11, fill: '#a1a1aa' }}
+                          axisLine={false}
+                          tickLine={false}
+                          allowDecimals={false}
+                        />
+                        <Tooltip content={<BarTooltip />} />
+                        <Area type="monotone" dataKey="invited"  name="Invited"  stroke="#6366f1" fill="#6366f1" fillOpacity={0.12} strokeWidth={2} />
+                        <Area type="monotone" dataKey="accepted" name="Accepted" stroke="#0ea5e9" fill="#0ea5e9" fillOpacity={0.1}  strokeWidth={2} />
+                        <Area type="monotone" dataKey="messaged" name="Messaged" stroke="#8b5cf6" fill="#8b5cf6" fillOpacity={0.08} strokeWidth={2} />
+                        <Area type="monotone" dataKey="replied"  name="Replied"  stroke="#10b981" fill="#10b981" fillOpacity={0.15} strokeWidth={2} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </ChartCard>
+
+                {/* 5-Stage Conversion Funnel Drop-Off */}
+                <ChartCard
+                  title="Conversion Funnel"
+                  description="Step-to-step lead drop-off"
+                >
+                  <div className="space-y-3.5">
+                    {funnel.map((step, idx) => {
+                      const barColors = [
+                        'bg-zinc-400',
+                        'bg-indigo-500',
+                        'bg-sky-500',
+                        'bg-violet-500',
+                        'bg-emerald-500',
+                      ];
+                      return (
+                        <div key={step.stage} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-medium text-zinc-700">{step.stage}</span>
+                            <div className="flex items-center gap-2 tabular-nums">
+                              <span className="font-semibold text-zinc-900">
+                                {step.count.toLocaleString()}
+                              </span>
+                              {idx > 0 && (
+                                <span className="text-[11px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 font-medium">
+                                  {step.conversionFromPrev}%
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="w-full h-2 bg-zinc-100 rounded-full overflow-hidden">
+                            <div
+                              className={cn('h-full rounded-full transition-all', barColors[idx % barColors.length])}
+                              style={{ width: `${Math.max(step.percentOfTotal, step.count > 0 ? 4 : 0)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </ChartCard>
+              </div>
+            </section>
+
             {/* ── Charts ── */}
             <section>
               <SectionLabel>Performance</SectionLabel>
