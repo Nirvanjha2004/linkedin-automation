@@ -75,23 +75,6 @@ function DashboardSkeleton() {
   );
 }
 
-interface DashboardData {
-  total_campaigns: number;
-  active_campaigns: number;
-  total_leads: number;
-  connections_sent: number;
-  messages_sent: number;
-  replied: number;
-  recent_campaigns: Array<{
-    id: string;
-    name: string;
-    status: string;
-    actions_today: number;
-    daily_limit: number;
-    actions_total: number;
-  }>;
-}
-
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);

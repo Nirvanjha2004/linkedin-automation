@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { UserSubscription } from '@/types';
-import { FREE_PLAN_LIMITS, PAID_PLAN_PRICING, GRACE_PERIOD_DAYS } from './constants';
+import { FREE_PLAN_LIMITS, PAID_PLAN_PRICING } from './constants';
+import { syncStripeSubscriptionQuantity } from './stripe';
 
 export type EntitlementResult =
   | { allowed: true }
@@ -165,4 +166,12 @@ export async function updateAccountCounters(userId: string, delta: 1 | -1): Prom
     .eq('user_id', userId);
 
   if (error) throw new Error(`Failed to update account counters: ${error.message}`);
+
+  if (delta === 1 && newPeak > sub.peak_accounts && sub.stripe_subscription_id) {
+    try {
+      await syncStripeSubscriptionQuantity(sub.stripe_subscription_id, newPeak);
+    } catch (syncErr) {
+      console.error('[billing] Failed to sync Stripe subscription quantity:', syncErr);
+    }
+  }
 }

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { isValidCronRequest, cronUnauthorized } from '@/lib/cron-auth';
+import { isWithinOperationalWindow, sortCampaignsByPriority } from '@/lib/scheduler/schedule';
+import type { CampaignSchedule } from '@/types';
 
 const MIN_DELAY_MS = 30 * 1000;
 const MAX_DELAY_MS = 90 * 1000;
@@ -31,6 +33,8 @@ function startOfTodayUTC(): string {
 type Campaign = {
   id: string;
   linkedin_account_id: string;
+  schedule?: CampaignSchedule | null;
+  priority?: number | null;
   message_templates: {
     connection_request?: string;
     initial_message?: string;
@@ -60,7 +64,7 @@ type QueueAction = {
  *  4. followup_1_sent lead → send_followup_2   (after follow_up_delay_days)
  */
 export async function POST(request: NextRequest) {
-  // if (!isValidCronRequest(request)) return cronUnauthorized();
+  if (!isValidCronRequest(request)) return cronUnauthorized();
   const supabase = createAdminClient();
 
   try {
@@ -79,7 +83,7 @@ export async function POST(request: NextRequest) {
     const accountIds = accounts.map((a) => a.id);
     const { data: campaigns, error: campaignsError } = await supabase
       .from('campaigns')
-      .select('id, linkedin_account_id, message_templates, daily_limit, actions_today')
+      .select('id, linkedin_account_id, schedule, priority, message_templates, daily_limit, actions_today')
       .eq('status', 'active')
       .in('linkedin_account_id', accountIds);
 
@@ -103,8 +107,17 @@ export async function POST(request: NextRequest) {
     const results: { accountId: string; status: string; action?: string; reason?: string }[] = [];
 
     for (const account of accounts) {
-      const accountCampaigns = campaignsByAccount.get(account.id);
-      if (!accountCampaigns?.length) continue;
+      const allAccountCampaigns = campaignsByAccount.get(account.id);
+      if (!allAccountCampaigns?.length) continue;
+
+      // Enforce configured operational schedule windows & sort by priority (highest first)
+      const accountCampaigns = sortCampaignsByPriority(
+        allAccountCampaigns.filter((c) => isWithinOperationalWindow(c.schedule, currentTime))
+      );
+      if (!accountCampaigns.length) {
+        results.push({ accountId: account.id, status: 'skipped', reason: 'outside_schedule_window' });
+        continue;
+      }
 
       try {
         // 3. Enforce per-account cooldown (30–90s between actions)
@@ -251,29 +264,30 @@ async function findNextAction(
 
   // ── Priority 1: pending → connection_request ──────────────────────────────
   // Skipped when the account has already hit its daily connection-request cap.
-  // Messages and follow-ups are NOT subject to this cap.
+  // Iterates campaigns in priority order so higher-priority campaigns run first.
   if (!dailyLimitReached) {
-    const { data: pendingLead } = await supabase
-      .from('leads')
-      .select('id, linkedin_url, campaign_id')
-      .in('campaign_id', campaignIds)
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle();
+    for (const campaign of campaigns) {
+      const { data: pendingLead } = await supabase
+        .from('leads')
+        .select('id, linkedin_url, campaign_id')
+        .eq('campaign_id', campaign.id)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
 
-    if (pendingLead) {
-      const campaign = campaigns.find((c) => c.id === pendingLead.campaign_id);
-      return {
-        type: 'connection_request',
-        leadId: pendingLead.id,
-        campaignId: pendingLead.campaign_id,
-        fromStatus: 'pending',
-        payload: {
-          linkedin_url: pendingLead.linkedin_url,
-          message: campaign?.message_templates?.connection_request ?? null,
-        },
-      };
+      if (pendingLead) {
+        return {
+          type: 'connection_request',
+          leadId: pendingLead.id,
+          campaignId: pendingLead.campaign_id,
+          fromStatus: 'pending',
+          payload: {
+            linkedin_url: pendingLead.linkedin_url,
+            message: campaign.message_templates?.connection_request ?? null,
+          },
+        };
+      }
     }
   }
 

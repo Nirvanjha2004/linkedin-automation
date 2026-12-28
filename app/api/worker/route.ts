@@ -2,17 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { createLinkedInClient, LeadProfileData } from '@/lib/linkedin/client';
 import { isValidCronRequest, cronUnauthorized } from '@/lib/cron-auth';
-
-/** Replaces {{first_name}}, {{last_name}}, {{full_name}}, {{company}}, {{title}} in a template */
-function personalize(template: string, lead: Record<string, string | null | undefined>): string {
-  return template
-    .replace(/\{\{first_name\}\}/gi, lead.first_name || 'there')
-    .replace(/\{\{last_name\}\}/gi, lead.last_name || '')
-    .replace(/\{\{full_name\}\}/gi, lead.full_name || lead.first_name || 'there')
-    .replace(/\{\{company\}\}/gi, lead.company || 'your company')
-    .replace(/\{\{title\}\}/gi, lead.title || 'your role')
-    .trim();
-}
+import { personalizeMessage } from '@/lib/scheduler/personalizer';
+import { getRetryRollbackStatus } from '@/lib/scheduler/worker-helpers';
+import { decryptSecret, encryptSecret } from '@/lib/crypto';
 
 const MESSAGE_ACTION_TYPES = ['send_message', 'send_followup_1', 'send_followup_2'] as const;
 type MessageActionType = typeof MESSAGE_ACTION_TYPES[number];
@@ -27,7 +19,7 @@ const MESSAGE_STATUS_MAP: Record<MessageActionType, { status: string; timestampF
 // Polls action_queue every 30 seconds for ready actions and executes them immediately.
 // No sleep delays — timing is handled by the scheduler.
 export async function POST(request: NextRequest) {
-  // if (!isValidCronRequest(request)) return cronUnauthorized();
+  if (!isValidCronRequest(request)) return cronUnauthorized();
   const supabase = createAdminClient();
   const currentTime = new Date();
 
@@ -87,12 +79,20 @@ export async function POST(request: NextRequest) {
           continue;
         }
 
-        const client = createLinkedInClient(creds, async (newJsessionid) => {
-          creds.jsessionid = newJsessionid;
-          await supabase.from('linkedin_accounts')
-            .update({ jsessionid: newJsessionid })
-            .eq('id', action.account_id);
-        });
+        const client = createLinkedInClient(
+          {
+            li_at: decryptSecret(creds.li_at),
+            jsessionid: decryptSecret(creds.jsessionid),
+            profile_urn: creds.profile_urn,
+          },
+          async (newJsessionid) => {
+            const encrypted = encryptSecret(newJsessionid);
+            creds.jsessionid = encrypted;
+            await supabase.from('linkedin_accounts')
+              .update({ jsessionid: encrypted })
+              .eq('id', action.account_id);
+          }
+        );
 
         // 5. Execute
         let success = false;
@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
           if (!template) {
             errorMsg = `No template configured for ${msgType}`;
           } else {
-            const message = personalize(template, leadData);
+            const message = personalizeMessage(template, leadData).trim();
 
             const { data: existingConversation } = await supabase
               .from('conversations')
@@ -283,7 +283,10 @@ export async function POST(request: NextRequest) {
               action_type: action.type, status: 'failed', error_message: errorMsg,
             });
           } else {
-            await supabase.from('leads').update({ status: 'pending' }).eq('id', action.lead_id);
+            await supabase
+              .from('leads')
+              .update({ status: getRetryRollbackStatus(action.type) })
+              .eq('id', action.lead_id);
           }
 
           failed++;

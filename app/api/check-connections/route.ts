@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { createLinkedInClient } from '@/lib/linkedin/client';
 import { isValidCronRequest, cronUnauthorized } from '@/lib/cron-auth';
+import { decryptSecret, encryptSecret } from '@/lib/crypto';
 
 /** Extracts fsd_profile URNs from LinkedIn recent-connections payload */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -24,7 +25,7 @@ function extractConnectedProfileUrns(data: any): string[] {
 // Polls each LinkedIn account's recent accepted connections and marks matching
 // leads as connected when their provider_id is found.
 export async function POST(request: NextRequest) {
-  // if (!isValidCronRequest(request)) return cronUnauthorized();
+  if (!isValidCronRequest(request)) return cronUnauthorized();
   const supabase = createAdminClient();
   const currentTime = new Date();
 
@@ -82,12 +83,20 @@ export async function POST(request: NextRequest) {
           continue;
         }
 
-        const client = createLinkedInClient(account, async (newJsessionid) => {
-          account.jsessionid = newJsessionid;
-          await supabase.from('linkedin_accounts')
-            .update({ jsessionid: newJsessionid })
-            .eq('id', account.id);
-        });
+        const client = createLinkedInClient(
+          {
+            li_at: decryptSecret(account.li_at),
+            jsessionid: decryptSecret(account.jsessionid),
+            profile_urn: account.profile_urn,
+          },
+          async (newJsessionid) => {
+            const encrypted = encryptSecret(newJsessionid);
+            account.jsessionid = encrypted;
+            await supabase.from('linkedin_accounts')
+              .update({ jsessionid: encrypted })
+              .eq('id', account.id);
+          }
+        );
 
         const recentConnections = await client.getRecentConnections();
         if (!recentConnections.success) {

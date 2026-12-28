@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import {
   LayoutDashboard, Megaphone, Users, MessageSquare,
-  BarChart3, Linkedin, Settings, LogOut, Zap,
+  BarChart3, Link2, Settings, LogOut, Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -15,7 +15,7 @@ const navItems = [
   { href: '/dashboard/leads',     label: 'All Leads',         icon: Users },
   { href: '/dashboard/messages',  label: 'Messages',          icon: MessageSquare },
   { href: '/dashboard/analytics', label: 'Analytics',         icon: BarChart3 },
-  { href: '/dashboard/accounts',  label: 'LinkedIn Accounts', icon: Linkedin },
+  { href: '/dashboard/accounts',  label: 'LinkedIn Accounts', icon: Link2 },
   { href: '/dashboard/settings',  label: 'Settings',          icon: Settings },
 ];
 

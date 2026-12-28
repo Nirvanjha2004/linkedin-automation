@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LinkedInAccount } from '@/types';
 import {
-  Linkedin, Plus, CheckCircle, XCircle, ExternalLink,
+  Link2, Plus, CheckCircle, XCircle, ExternalLink,
   Loader2, Trash2, AlertTriangle, Key, X, ChevronRight,
 } from 'lucide-react';
 import { UpgradeModal } from '@/components/billing/UpgradeModal';
@@ -90,7 +90,7 @@ function ConnectModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: 
       <div className="bg-white rounded-xl border border-zinc-200 w-full max-w-md shadow-lg">
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
           <div className="flex items-center gap-3">
-            <div className="bg-indigo-50 rounded-lg p-2"><Linkedin className="h-4 w-4 text-indigo-600" /></div>
+            <div className="bg-indigo-50 rounded-lg p-2"><Link2 className="h-4 w-4 text-indigo-600" /></div>
             <div>
               <p className="text-sm font-semibold text-zinc-900">Connect LinkedIn Account</p>
               <p className="text-xs text-zinc-400">Paste your session cookie below</p>
@@ -187,7 +187,7 @@ function AccountsContent() {
           </div>
         ) : accounts.length === 0 ? (
           <EmptyState
-            icon={Linkedin}
+            icon={Link2}
             title="No LinkedIn accounts connected"
             description="Connect your LinkedIn account using your session cookie to start running automated outreach campaigns"
             action={
@@ -205,7 +205,7 @@ function AccountsContent() {
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-3">
                       <div className={`rounded-lg p-2 ${atLimit ? 'bg-red-50' : 'bg-indigo-50'}`}>
-                        <Linkedin className={`h-5 w-5 ${atLimit ? 'text-red-500' : 'text-indigo-600'}`} />
+                        <Link2 className={`h-5 w-5 ${atLimit ? 'text-red-500' : 'text-indigo-600'}`} />
                       </div>
                       <div>
                         <p className="text-sm font-semibold text-zinc-900">{account.name}</p>

@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import axios from 'axios';
-import toast from 'react-hot-toast';
+import { toast } from 'sonner';
 import { Upload, FileText, CheckCircle, AlertCircle, Loader2, X } from 'lucide-react';
 import { SectionCard } from '@/components/ui/section-card';
 import { UpgradeModal } from '@/components/billing/UpgradeModal';

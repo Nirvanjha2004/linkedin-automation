@@ -152,18 +152,6 @@ export interface CSVRow {
   [key: string]: string | undefined;
 }
 
-export interface AccountLock {
-  campaign_id: string;
-  locked_at: string;
-  expires_at: string;
-}
-
-export interface ConflictResolution {
-  winner_campaign_id: string;
-  loser_campaign_ids: string[];
-  reason: string;
-}
-
 export interface Conversation {
   id: string;
   user_id: string;

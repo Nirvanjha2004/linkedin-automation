@@ -1,16 +1,12 @@
 import { NextResponse } from 'next/server';
-import Stripe from 'stripe';
-import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/server';
+import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { getSubscription } from '@/lib/billing/entitlement';
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2026-02-25.clover',
-});
+import { getStripeClient, calculateStripeBillableQuantity } from '@/lib/billing/stripe';
 
 // POST /api/billing/checkout
 export async function POST() {
   try {
+    const stripe = getStripeClient();
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
@@ -44,7 +40,7 @@ export async function POST() {
       line_items: [
         {
           price: process.env.STRIPE_PRICE_ID!,
-          quantity: 1,
+          quantity: calculateStripeBillableQuantity(sub.peak_accounts),
         },
       ],
       success_url: `${appUrl}/dashboard/settings?billing=success`,

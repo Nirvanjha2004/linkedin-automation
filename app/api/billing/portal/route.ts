@@ -1,15 +1,12 @@
 import { NextResponse } from 'next/server';
-import Stripe from 'stripe';
 import { createClient } from '@/lib/supabase/server';
 import { getSubscription } from '@/lib/billing/entitlement';
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2026-02-25.clover',
-});
+import { getStripeClient } from '@/lib/billing/stripe';
 
 // POST /api/billing/portal
 export async function POST() {
   try {
+    const stripe = getStripeClient();
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {

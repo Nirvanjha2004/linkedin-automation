@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { createLinkedInClient } from '@/lib/linkedin/client';
+import { decryptSecret, encryptSecret } from '@/lib/crypto';
 
 type SupabaseClientLike = {
   from: (table: string) => {
@@ -181,16 +182,6 @@ function collectObjects(value: unknown, predicate: (obj: Record<string, unknown>
     if (!node || typeof node !== 'object' || Array.isArray(node)) return;
     const obj = node as Record<string, unknown>;
     if (predicate(obj)) output.push(obj);
-  });
-  return output;
-}
-
-function collectStringsByPrefixes(value: unknown, prefixes: readonly string[]): Set<string> {
-  const output = new Set<string>();
-  walkPayload(value, (node) => {
-    if (typeof node === 'string' && hasAnyPrefix(node, prefixes)) {
-      output.add(node);
-    }
   });
   return output;
 }
@@ -506,14 +497,14 @@ export async function syncMessagesForUser(
 
       const client = createLinkedInClient(
         {
-          li_at: account.li_at,
-          jsessionid: account.jsessionid,
+          li_at: decryptSecret(account.li_at),
+          jsessionid: decryptSecret(account.jsessionid),
           profile_urn: account.profile_urn,
         },
         async (newJsessionid) => {
           await supabase
             .from('linkedin_accounts')
-            .update({ jsessionid: newJsessionid })
+            .update({ jsessionid: encryptSecret(newJsessionid) })
             .eq('id', accountIdValue);
         }
       );
@@ -526,7 +517,7 @@ export async function syncMessagesForUser(
 
       let nextSyncCursor: string | null = existingSyncState?.last_sync_cursor ?? null;
 
-      let mailboxResponse = await client.fetchMailboxConversations(
+      const mailboxResponse = await client.fetchMailboxConversations(
         nextSyncCursor ? { syncToken: nextSyncCursor } : undefined
       );
 

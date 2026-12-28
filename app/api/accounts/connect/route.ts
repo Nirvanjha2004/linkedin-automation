@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { bootstrapSession, getOwnProfile } from '@/lib/linkedin/client';
 import { checkAccountConnect, updateAccountCounters } from '@/lib/billing/entitlement';
+import { encryptSecret } from '@/lib/crypto';
 
 export async function POST(request: NextRequest) {
   try {
@@ -60,8 +61,8 @@ export async function POST(request: NextRequest) {
       name,
       // Keep legacy field populated for backward compatibility with older schema constraints.
       unipile_account_id: `linkedin:${profileUrn}`,
-      li_at: liAt,
-      jsessionid,
+      li_at: encryptSecret(liAt),
+      jsessionid: encryptSecret(jsessionid),
       profile_urn: profileUrn,
       vanity_name: vanityName,
       is_active: true,

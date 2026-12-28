@@ -1,25 +1,26 @@
+import { timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
- * Validates the CRON_SECRET from the Authorization header.
- *
- * Vercel Cron Jobs automatically send:
- *   Authorization: Bearer <CRON_SECRET>
- * where CRON_SECRET is set as a Vercel environment variable.
- *
- * Local dev (cron-runner.mjs) sends the same header format.
- *
- * If CRON_SECRET is not configured (e.g. during initial local setup),
- * the check is bypassed so dev still works without configuring secrets.
+ * Validates the CRON_SECRET from the Authorization header using constant-time comparison.
+ * Fails closed in production if CRON_SECRET is not configured.
  */
 export function isValidCronRequest(request: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
 
-  // No secret configured — allow through (local dev convenience)
-  if (!secret) return true;
+  if (!secret) {
+    return process.env.NODE_ENV !== 'production';
+  }
 
   const auth = request.headers.get('authorization');
-  return auth === `Bearer ${secret}`;
+  if (!auth) return false;
+
+  const expected = `Bearer ${secret}`;
+  const a = Buffer.from(auth);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+
+  return timingSafeEqual(a, b);
 }
 
 /** Returns a standardized 401 response for unauthorized cron calls */

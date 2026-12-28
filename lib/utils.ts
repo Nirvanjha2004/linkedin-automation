@@ -78,23 +78,3 @@ export const TIMEZONES = [
   'Australia/Sydney',
   'Pacific/Auckland',
 ];
-
-/** @deprecated Use StatusBadge component instead */
-export function getStatusColor(status: string): string {
-  const colors: Record<string, string> = {
-    pending: 'bg-zinc-100 text-zinc-600',
-    draft: 'bg-zinc-100 text-zinc-600',
-    active: 'bg-emerald-100 text-emerald-700',
-    paused: 'bg-amber-100 text-amber-700',
-    completed: 'bg-blue-100 text-blue-700',
-    archived: 'bg-zinc-100 text-zinc-500',
-    connection_sent: 'bg-blue-100 text-blue-700',
-    connected: 'bg-emerald-100 text-emerald-700',
-    message_sent: 'bg-violet-100 text-violet-700',
-    replied: 'bg-emerald-100 text-emerald-700',
-    followup_sent: 'bg-amber-100 text-amber-700',
-    failed: 'bg-red-100 text-red-700',
-    skipped: 'bg-zinc-100 text-zinc-500',
-  };
-  return colors[status] || 'bg-zinc-100 text-zinc-600';
-}

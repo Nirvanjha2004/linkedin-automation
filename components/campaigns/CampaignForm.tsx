@@ -3,8 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
-import toast from 'react-hot-toast';
-import { Clock, Calendar, MessageSquare, Users, ChevronDown, Plus, Trash2, Loader2, Info } from 'lucide-react';
+import { toast } from 'sonner';
+import { Clock, Calendar, ChevronDown, Plus, Trash2, Loader2, Info } from 'lucide-react';
 import { Campaign, LinkedInAccount, TimeWindow } from '@/types';
 import { DAY_NAMES, TIMEZONES, cn } from '@/lib/utils';
 import { SectionCard } from '@/components/ui/section-card';

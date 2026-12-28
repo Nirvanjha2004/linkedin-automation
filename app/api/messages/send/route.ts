@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createLinkedInClient } from '@/lib/linkedin/client';
+import { decryptSecret } from '@/lib/crypto';
 
 function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -39,7 +40,6 @@ export async function POST(request: Request) {
       `)
       .eq('id', conversationId)
       .eq('user_id', user.id)
-      .eq('leads.status', 'message_sent')
       .single();
 
     if (conversationError || !conversation) {
@@ -58,8 +58,8 @@ export async function POST(request: Request) {
     }
 
     const linkedInClient = createLinkedInClient({
-      li_at: account.li_at,
-      jsessionid: account.jsessionid,
+      li_at: decryptSecret(account.li_at),
+      jsessionid: decryptSecret(account.jsessionid),
       profile_urn: account.profile_urn,
     });
 
@@ -116,26 +116,6 @@ export async function POST(request: Request) {
       })
       .eq('id', conversationId)
       .eq('user_id', user.id);
-
-    // If AI is active for this conversation, pause it and cancel pending jobs
-    const { data: convAiState } = await supabase
-      .from('conversations')
-      .select('ai_status')
-      .eq('id', conversationId)
-      .single();
-
-    if (convAiState?.ai_status === 'active') {
-      await supabase
-        .from('conversations')
-        .update({ ai_status: 'paused' })
-        .eq('id', conversationId);
-
-      await supabase
-        .from('ai_reply_jobs')
-        .update({ status: 'failed' })
-        .eq('conversation_id', conversationId)
-        .eq('status', 'pending');
-    }
 
     return NextResponse.json({ success: true, message: inserted });
   } catch (err: unknown) {

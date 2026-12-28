@@ -1,12 +1,12 @@
-import Header from '@/components/layout/Header';
+import { PageHeader } from '@/components/ui/page-header';
 import CampaignForm from '@/components/campaigns/CampaignForm';
 
 export default function NewCampaignPage() {
   return (
     <div>
-      <Header
+      <PageHeader
         title="Create Campaign"
-        subtitle="Set up a new LinkedIn Referral campaign"
+        subtitle="Set up a new LinkedIn outreach campaign"
       />
       <div className="p-8 max-w-3xl">
         <CampaignForm />

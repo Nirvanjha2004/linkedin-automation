@@ -1,18 +1,16 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   User, CreditCard, Plug, Shield, Loader2,
-  Copy, Eye, EyeOff, Check, AlertTriangle,
-  ChevronRight, Zap, AlertCircle, Bot,
+  AlertTriangle, ChevronRight, Zap, AlertCircle,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { UpgradeModal } from '@/components/billing/UpgradeModal';
-import axios from 'axios';
 import type { BillingStatus } from '@/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -84,48 +82,6 @@ function DangerSection({
         <p className="text-xs text-zinc-500 mt-0.5">{description}</p>
       </div>
       <div className="shrink-0">{action}</div>
-    </div>
-  );
-}
-
-// ─── API key row ──────────────────────────────────────────────────────────────
-
-function ApiKeyRow({ label, value }: { label: string; value: string }) {
-  const [visible, setVisible] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const copy = () => {
-    navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const masked = value.slice(0, 8) + '•'.repeat(24) + value.slice(-4);
-
-  return (
-    <div className="flex items-center gap-3 py-3 border-b border-zinc-50 last:border-0">
-      <div className="flex-1 min-w-0">
-        <p className="text-xs font-medium text-zinc-500 mb-1">{label}</p>
-        <p className="text-xs font-mono text-zinc-700 truncate">
-          {visible ? value : masked}
-        </p>
-      </div>
-      <div className="flex items-center gap-1 shrink-0">
-        <button
-          onClick={() => setVisible(v => !v)}
-          className="h-7 w-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors"
-          title={visible ? 'Hide' : 'Reveal'}
-        >
-          {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-        </button>
-        <button
-          onClick={copy}
-          className="h-7 w-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors"
-          title="Copy"
-        >
-          {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-        </button>
-      </div>
     </div>
   );
 }
@@ -404,33 +360,13 @@ function BillingSection() {
 }
 
 function IntegrationsSection() {
-  const MOCK_KEYS = [
-    { label: 'UNIPILE_API_KEY',   value: 'uni_live_sk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' },
-    { label: 'UPSTASH_REDIS_URL', value: 'rediss://default:xxxxxxxxxxxxxxxx@us1.upstash.io:6379' },
-  ];
-
   return (
     <div className="space-y-5">
-      <SettingsSection
-        title="API keys"
-        description="These credentials are used to connect your integrations"
-      >
-        <div className="rounded-lg border border-zinc-200 overflow-hidden divide-y divide-zinc-100 px-4">
-          {MOCK_KEYS.map(k => (
-            <ApiKeyRow key={k.label} label={k.label} value={k.value} />
-          ))}
-        </div>
-        <p className="text-xs text-zinc-400">
-          Keys are read from environment variables and cannot be edited here. Contact your admin to rotate them.
-        </p>
-      </SettingsSection>
-
-      <SettingsSection title="Connected services" description="Active integrations for your account">
+      <SettingsSection title="Connected services" description="Active platform services configured for your workspace">
         {[
-          { name: 'LinkedIn via Unipile', status: 'Connected', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
-          { name: 'Upstash Redis',        status: 'Connected', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
-          { name: 'Supabase',             status: 'Connected', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
-          { name: 'QStash',               status: 'Connected', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
+          { name: 'LinkedIn Session Connector', status: 'Active', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
+          { name: 'Supabase Auth & Database',   status: 'Active', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
+          { name: 'Stripe Billing',             status: 'Active', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
         ].map(({ name, status, color }) => (
           <div key={name} className="flex items-center justify-between py-2.5 border-b border-zinc-50 last:border-0">
             <div className="flex items-center gap-2.5">
@@ -456,9 +392,20 @@ function SecuritySection({ user }: { user: UserData | null }) {
   const supabase = createClient();
 
   const changePassword = async () => {
+    if (!currentPw)          { toast.error('Please enter your current password'); return; }
     if (newPw !== confirmPw) { toast.error('Passwords do not match'); return; }
     if (newPw.length < 8)    { toast.error('Password must be at least 8 characters'); return; }
+    if (!user?.email)        { toast.error('Unable to verify current user'); return; }
     setSaving(true);
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: currentPw,
+    });
+    if (verifyError) {
+      toast.error('Current password is incorrect');
+      setSaving(false);
+      return;
+    }
     const { error } = await supabase.auth.updateUser({ password: newPw });
     if (error) toast.error(error.message);
     else { toast.success('Password updated'); setCurrentPw(''); setNewPw(''); setConfirmPw(''); }

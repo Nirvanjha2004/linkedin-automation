@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import Stripe from 'stripe';
+import type Stripe from 'stripe';
 import { createAdminClient } from '@/lib/supabase/server';
 import { GRACE_PERIOD_DAYS } from '@/lib/billing/constants';
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2026-02-25.clover',
-});
+import { getStripeClient } from '@/lib/billing/stripe';
 
 // POST /api/billing/webhook
 export async function POST(req: NextRequest) {
+  const stripe = getStripeClient();
   const body = await req.text();
   const sig = req.headers.get('stripe-signature');
 
@@ -73,15 +71,6 @@ export async function POST(req: NextRequest) {
             current_period_end: item ? new Date(item.current_period_end * 1000).toISOString() : null,
           })
           .eq('user_id', sub.user_id);
-
-        // If subscription became inactive or canceled, pause all active AI conversations
-        if (stripeSub.status === 'canceled' || stripeSub.status === 'incomplete_expired') {
-          await supabase
-            .from('conversations')
-            .update({ ai_status: 'paused' })
-            .eq('user_id', sub.user_id)
-            .eq('ai_status', 'active');
-        }
         break;
       }
 
@@ -106,13 +95,6 @@ export async function POST(req: NextRequest) {
             grace_period_ends_at: null,
           })
           .eq('user_id', sub.user_id);
-
-        // Pause all active AI conversations for this user
-        await supabase
-          .from('conversations')
-          .update({ ai_status: 'paused' })
-          .eq('user_id', sub.user_id)
-          .eq('ai_status', 'active');
         break;
       }
 

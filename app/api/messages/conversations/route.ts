@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
 
     const conversationIds = (conversations ?? []).map((c: { id: string }) => c.id);
 
-    let lastMessageMap = new Map<string, { content_text: string; sent_at: string }>();
+    const lastMessageMap = new Map<string, { content_text: string; sent_at: string }>();
     if (conversationIds.length) {
       const { data: messageRows } = await supabase
         .from('messages')

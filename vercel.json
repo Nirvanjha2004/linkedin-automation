@@ -1,3 +1,9 @@
 {
-  "framework": "nextjs"
+  "framework": "nextjs",
+  "crons": [
+    { "path": "/api/scheduler-v2", "schedule": "*/3 * * * *" },
+    { "path": "/api/worker", "schedule": "*/1 * * * *" },
+    { "path": "/api/check-connections", "schedule": "*/5 * * * *" },
+    { "path": "/api/messages/sync", "schedule": "*/5 * * * *" }
+  ]
 }
