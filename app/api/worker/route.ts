@@ -10,6 +10,7 @@ import {
   STUCK_JOB_TIMEOUT_MINUTES,
 } from '@/lib/scheduler/safety';
 import { decryptSecret, encryptSecret } from '@/lib/crypto';
+import { dispatchWebhookEvent } from '@/lib/webhooks/dispatcher';
 
 const MESSAGE_ACTION_TYPES = ['send_message', 'send_followup_1', 'send_followup_2'] as const;
 type MessageActionType = typeof MESSAGE_ACTION_TYPES[number];
@@ -249,6 +250,23 @@ export async function POST(request: NextRequest) {
                 campaign_id: action.campaign_id, lead_id: action.lead_id,
                 action_type: action.type, status: 'completed',
               });
+
+              const { data: campOwner } = await supabase
+                .from('campaigns')
+                .select('user_id')
+                .eq('id', action.campaign_id)
+                .maybeSingle();
+
+              if (campOwner?.user_id) {
+                await dispatchWebhookEvent(supabase, campOwner.user_id, 'lead.message_sent', {
+                  lead_id: action.lead_id,
+                  campaign_id: action.campaign_id,
+                  account_id: action.account_id,
+                  action_type: action.type,
+                  sent_at: currentTime.toISOString(),
+                });
+              }
+
               processed++;
               results.push({ actionId: action.id, status: 'completed' });
               continue;

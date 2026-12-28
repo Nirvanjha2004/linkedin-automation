@@ -8,9 +8,11 @@ import { Button } from '@/components/ui/button';
 import {
   User, CreditCard, Plug, Shield, Loader2,
   AlertTriangle, ChevronRight, Zap, AlertCircle,
+  Plus, Trash2, Send, Copy, Check,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { UpgradeModal } from '@/components/billing/UpgradeModal';
+import { WEBHOOK_EVENTS, type WebhookEventType } from '@/lib/webhooks/dispatcher';
 import type { BillingStatus } from '@/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -359,9 +361,215 @@ function BillingSection() {
   );
 }
 
+interface WebhookItem {
+  id: string;
+  url: string;
+  secret: string;
+  events: string[];
+  is_active: boolean;
+  last_triggered_at?: string | null;
+  last_status_code?: number | null;
+}
+
 function IntegrationsSection() {
+  const [webhooks, setWebhooks] = useState<WebhookItem[]>([]);
+  const [loadingHooks, setLoadingHooks] = useState(true);
+  const [newUrl, setNewUrl] = useState('');
+  const [selectedEvents, setSelectedEvents] = useState<WebhookEventType[]>([
+    'lead.connected',
+    'lead.replied',
+  ]);
+  const [creating, setCreating] = useState(false);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const loadWebhooks = useCallback(async () => {
+    try {
+      const res = await fetch('/api/webhooks');
+      if (res.ok) {
+        const data = await res.json();
+        setWebhooks(data.webhooks ?? []);
+      }
+    } catch { /* ignore */ }
+    finally { setLoadingHooks(false); }
+  }, []);
+
+  useEffect(() => { void loadWebhooks(); }, [loadWebhooks]);
+
+  const toggleEvent = (ev: WebhookEventType) => {
+    setSelectedEvents((prev) =>
+      prev.includes(ev) ? prev.filter((e) => e !== ev) : [...prev, ev]
+    );
+  };
+
+  const addWebhook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newUrl.trim() || !selectedEvents.length) return;
+    setCreating(true);
+    try {
+      const res = await fetch('/api/webhooks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: newUrl.trim(), events: selectedEvents }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to add webhook');
+        return;
+      }
+      setWebhooks((prev) => [data.webhook, ...prev]);
+      setNewUrl('');
+      toast.success('Webhook endpoint added');
+    } catch {
+      toast.error('Failed to add webhook');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const testWebhook = async (id: string) => {
+    setTestingId(id);
+    try {
+      const res = await fetch('/api/webhooks/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json();
+      if (data.delivered) toast.success(`Test delivered (HTTP ${data.status})`);
+      else toast.error(`Delivery failed (HTTP ${data.status || 'timeout'})`);
+      void loadWebhooks();
+    } catch {
+      toast.error('Test failed');
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const deleteWebhook = async (id: string) => {
+    try {
+      const res = await fetch(`/api/webhooks?id=${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        setWebhooks((prev) => prev.filter((w) => w.id !== id));
+        toast.success('Webhook removed');
+      }
+    } catch {
+      toast.error('Failed to remove webhook');
+    }
+  };
+
+  const copySecret = (id: string, secret: string) => {
+    navigator.clipboard.writeText(secret);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
   return (
     <div className="space-y-5">
+      <SettingsSection
+        title="Outbound Webhooks (Zapier / Make / n8n / CRM)"
+        description="Receive signed HMAC-SHA256 JSON events when leads connect, reply, or receive messages"
+      >
+        <form onSubmit={addWebhook} className="space-y-3">
+          <div className="flex gap-2">
+            <input
+              type="url"
+              value={newUrl}
+              onChange={(e) => setNewUrl(e.target.value)}
+              placeholder="https://hooks.zapier.com/hooks/catch/..."
+              required
+              className={inputCls}
+            />
+            <Button type="submit" size="sm" disabled={creating || !selectedEvents.length} className="shrink-0 h-auto px-4">
+              {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+              Add
+            </Button>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {WEBHOOK_EVENTS.map((ev) => {
+              const active = selectedEvents.includes(ev);
+              return (
+                <button
+                  key={ev}
+                  type="button"
+                  onClick={() => toggleEvent(ev)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-full text-xs font-medium ring-1 ring-inset transition-colors',
+                    active
+                      ? 'bg-indigo-50 text-indigo-700 ring-indigo-200'
+                      : 'bg-white text-zinc-500 ring-zinc-200 hover:bg-zinc-50'
+                  )}
+                >
+                  {ev}
+                </button>
+              );
+            })}
+          </div>
+        </form>
+
+        {loadingHooks ? (
+          <div className="flex items-center justify-center py-6">
+            <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+          </div>
+        ) : webhooks.length === 0 ? (
+          <p className="text-xs text-zinc-400 pt-1">No webhook endpoints configured yet.</p>
+        ) : (
+          <div className="divide-y divide-zinc-100 border border-zinc-200 rounded-lg overflow-hidden">
+            {webhooks.map((hook) => (
+              <div key={hook.id} className="p-3.5 flex items-start justify-between gap-3 bg-white">
+                <div className="min-w-0 space-y-1">
+                  <p className="text-xs font-mono font-medium text-zinc-800 truncate">{hook.url}</p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {hook.events.map((ev) => (
+                      <span key={ev} className="px-1.5 py-0.5 rounded bg-zinc-100 text-[10px] font-medium text-zinc-600">
+                        {ev}
+                      </span>
+                    ))}
+                    {hook.last_status_code !== null && hook.last_status_code !== undefined && (
+                      <span className={cn(
+                        'px-1.5 py-0.5 rounded text-[10px] font-medium',
+                        hook.last_status_code >= 200 && hook.last_status_code < 300
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-red-50 text-red-600'
+                      )}>
+                        HTTP {hook.last_status_code || 'ERR'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => copySecret(hook.id, hook.secret)}
+                    className="p-1.5 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 rounded-md"
+                    title="Copy signing secret"
+                  >
+                    {copiedId === hook.id ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void testWebhook(hook.id)}
+                    disabled={testingId === hook.id}
+                    className="p-1.5 text-zinc-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md"
+                    title="Send test ping"
+                  >
+                    {testingId === hook.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteWebhook(hook.id)}
+                    className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+                    title="Delete webhook"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </SettingsSection>
+
       <SettingsSection title="Connected services" description="Active platform services configured for your workspace">
         {[
           { name: 'LinkedIn Session Connector', status: 'Active', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },

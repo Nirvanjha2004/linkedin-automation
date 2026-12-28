@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { createLinkedInClient } from '@/lib/linkedin/client';
 import { decryptSecret, encryptSecret } from '@/lib/crypto';
+import { dispatchWebhookEvent } from '@/lib/webhooks/dispatcher';
 
 type SupabaseClientLike = {
   from: (table: string) => {
@@ -774,6 +775,14 @@ export async function syncMessagesForUser(
               'followup_2_sent',
               'connected',
             ]);
+
+          await dispatchWebhookEvent(supabase, userId, 'lead.replied', {
+            lead_id: local.lead_id,
+            conversation_id: local.id,
+            account_id: accountIdValue,
+            message: firstInbound!.content_text,
+            replied_at: firstInbound!.sent_at,
+          });
         }
       }
 

@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { createLinkedInClient } from '@/lib/linkedin/client';
 import { isValidCronRequest, cronUnauthorized } from '@/lib/cron-auth';
 import { decryptSecret, encryptSecret } from '@/lib/crypto';
+import { dispatchWebhookEvent } from '@/lib/webhooks/dispatcher';
 
 /** Extracts fsd_profile URNs from LinkedIn recent-connections payload */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
     // 1) Load active accounts with credentials
     const { data: accountRows, error: accountsError } = await supabase
       .from('linkedin_accounts')
-      .select('id, li_at, jsessionid, profile_urn')
+      .select('id, user_id, li_at, jsessionid, profile_urn')
       .eq('is_active', true);
 
     if (accountsError) throw accountsError;
@@ -145,6 +146,19 @@ export async function POST(request: NextRequest) {
               status: 'completed',
             }))
           );
+
+          if (account.user_id) {
+            await Promise.allSettled(
+              updatedLeads!.map((lead) =>
+                dispatchWebhookEvent(supabase, account.user_id, 'lead.connected', {
+                  lead_id: lead.id,
+                  campaign_id: lead.campaign_id,
+                  account_id: account.id,
+                  connected_at: currentTime.toISOString(),
+                })
+              )
+            );
+          }
         }
 
         results.push({
