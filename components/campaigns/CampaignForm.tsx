@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { Clock, Calendar, ChevronDown, Plus, Trash2, Loader2, Info } from 'lucide-react';
-import { Campaign, LinkedInAccount, TimeWindow } from '@/types';
+import { Campaign, LinkedInAccount, SequenceStep, TimeWindow } from '@/types';
 import { DAY_NAMES, TIMEZONES, cn } from '@/lib/utils';
 import { SectionCard } from '@/components/ui/section-card';
 import { UpgradeModal } from '@/components/billing/UpgradeModal';
+import { SequenceBuilder } from '@/components/campaigns/SequenceBuilder';
+import { normalizeSequenceSteps, stepsToMessageTemplates } from '@/lib/scheduler/sequence';
 
 interface CampaignFormProps {
   campaign?: Campaign;
@@ -35,9 +37,9 @@ export default function CampaignForm({ campaign, onSuccess }: CampaignFormProps)
   const [priority, setPriority] = useState(campaign?.priority || 1);
   const [dailyLimit, setDailyLimit] = useState(campaign?.daily_limit || 100);
   const [schedule, setSchedule] = useState(campaign?.schedule || DEFAULT_SCHEDULE);
-  const [templates, setTemplates] = useState(campaign?.message_templates || {
-    connection_request: '', initial_message: '', follow_up_1: '', follow_up_2: '', follow_up_delay_days: 3,
-  });
+  const [steps, setSteps] = useState<SequenceStep[]>(() =>
+    normalizeSequenceSteps(campaign?.message_templates)
+  );
 
   const isEditing = !!campaign?.id;
 
@@ -63,7 +65,15 @@ export default function CampaignForm({ campaign, onSuccess }: CampaignFormProps)
     if (!schedule.days_of_week.length) { toast.error('Please select at least one operational day'); return; }
     setLoading(true);
     try {
-      const payload = { name, description, linkedin_account_id: linkedinAccountId, priority, daily_limit: dailyLimit, schedule, message_templates: templates };
+      const payload = {
+        name,
+        description,
+        linkedin_account_id: linkedinAccountId,
+        priority,
+        daily_limit: dailyLimit,
+        schedule,
+        message_templates: stepsToMessageTemplates(steps),
+      };
       let response;
       if (isEditing) {
         response = await axios.patch(`/api/campaigns/${campaign!.id}`, payload);
@@ -86,8 +96,6 @@ export default function CampaignForm({ campaign, onSuccess }: CampaignFormProps)
       }
     } finally { setLoading(false); }
   };
-
-  const connReqLen = templates.connection_request?.length || 0;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -192,35 +200,12 @@ export default function CampaignForm({ campaign, onSuccess }: CampaignFormProps)
         </div>
       </SectionCard>
 
-      {/* Message Templates */}
-      <SectionCard title="Message Templates" description={`Use {{first_name}}, {{company}}, {{title}} for personalization`}>
-        <div className="space-y-4">
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className={`${labelCls} mb-0`}>Connection Request Note <span className="text-xs text-zinc-400 font-normal">(optional, max 300 chars)</span></label>
-              <span className={cn('text-xs', connReqLen > 300 ? 'text-red-500' : 'text-zinc-400')}>{connReqLen}/300</span>
-            </div>
-            <textarea value={templates.connection_request || ''} onChange={e => setTemplates({ ...templates, connection_request: e.target.value })} maxLength={300} rows={3} className={`${inputCls} resize-none`} placeholder="Hi {{first_name}}, I'd love to connect..." />
-          </div>
-          <div>
-            <label className={labelCls}>Initial Message <span className="text-xs text-zinc-400 font-normal">(sent after connection accepted)</span></label>
-            <textarea value={templates.initial_message || ''} onChange={e => setTemplates({ ...templates, initial_message: e.target.value })} rows={4} className={`${inputCls} resize-none`} placeholder="Hi {{first_name}}, thanks for connecting!..." />
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className={labelCls}>Follow-up #1</label>
-              <textarea value={templates.follow_up_1 || ''} onChange={e => setTemplates({ ...templates, follow_up_1: e.target.value })} rows={3} className={`${inputCls} resize-none`} placeholder="Hi {{first_name}}, just following up..." />
-            </div>
-            <div>
-              <label className={labelCls}>Follow-up #2</label>
-              <textarea value={templates.follow_up_2 || ''} onChange={e => setTemplates({ ...templates, follow_up_2: e.target.value })} rows={3} className={`${inputCls} resize-none`} placeholder="Hi {{first_name}}, one last message..." />
-            </div>
-          </div>
-          <div>
-            <label className={labelCls}>Days between follow-ups</label>
-            <input type="number" value={templates.follow_up_delay_days || 3} onChange={e => setTemplates({ ...templates, follow_up_delay_days: parseInt(e.target.value) })} min={1} max={30} className={`${inputCls} w-28`} />
-          </div>
-        </div>
+      {/* Visual Multi-Step Sequence Builder */}
+      <SectionCard
+        title="Outreach Sequence"
+        description="Build your multi-step LinkedIn sequence with custom delays and personalization"
+      >
+        <SequenceBuilder steps={steps} onChange={setSteps} />
       </SectionCard>
 
       {/* Actions */}

@@ -964,6 +964,71 @@ export class LinkedInClient {
     return { success: true, data: await res.json() };
   }
 
+  // ── viewProfile (warm-up visit + enrichment) ────────────────────────────────
+
+  async viewProfile(linkedinUrl: string): Promise<LinkedInResponse> {
+    return this.getProfile(linkedinUrl);
+  }
+
+  // ── withdrawInvitation ──────────────────────────────────────────────────────
+
+  /**
+   * Withdraws a pending sent connection request for a target profile URN.
+   * Looks up sent invitations and withdraws the matching invitation ID.
+   */
+  async withdrawInvitation(targetProfileUrn: string): Promise<LinkedInResponse> {
+    if (!targetProfileUrn) {
+      return { success: false, error: 'unknown_error', message: 'Missing target profile URN' };
+    }
+
+    const listUrl = `${VOYAGER}/relationships/sentInvitationViewsV2?count=100&invitationType=CONNECTION&q=invitationType&start=0`;
+    const listRes = await this.fetchWithSessionRefresh(() =>
+      fetch(listUrl, { headers: this.headers() })
+    );
+
+    if (!listRes.ok) {
+      const { code, message } = await this.parseErrorFromResponse(listRes);
+      return { success: false, error: code, message };
+    }
+
+    const listData = await listRes.json();
+    const included: Array<Record<string, unknown>> = Array.isArray(listData?.included) ? listData.included : [];
+    const targetId = targetProfileUrn.split(':').pop();
+
+    const matchingInvite = included.find((item) => {
+      const urn = typeof item?.entityUrn === 'string' ? item.entityUrn : '';
+      if (!urn.includes('fs_relInvitation') && !urn.includes('Invitation')) return false;
+      const serialized = JSON.stringify(item);
+      return targetId ? serialized.includes(targetId) : false;
+    });
+
+    const invitationUrn = typeof matchingInvite?.entityUrn === 'string' ? matchingInvite.entityUrn : null;
+    const invitationId = invitationUrn?.split(':').pop();
+    if (!invitationId) {
+      // Invitation is no longer pending (already accepted or expired)
+      return { success: true, data: { alreadyResolved: true } };
+    }
+
+    const withdrawUrl = `${VOYAGER}/relationships/invitations/${encodeURIComponent(invitationId)}?action=withdraw`;
+    const withdrawRes = await this.fetchWithSessionRefresh(() =>
+      fetch(withdrawUrl, {
+        method: 'POST',
+        headers: this.headers({ 'content-type': 'application/json; charset=UTF-8' }),
+        body: JSON.stringify({
+          inviteActionType: 'WITHDRAW',
+          inviteActionData: [{ entityUrn: invitationUrn, genericInvitation: false }],
+        }),
+      })
+    );
+
+    if (!withdrawRes.ok) {
+      const { code, message } = await this.parseErrorFromResponse(withdrawRes);
+      return { success: false, error: code, message };
+    }
+
+    return { success: true, data: { withdrawn: true, invitationId } };
+  }
+
   // ── uuidToBytes ─────────────────────────────────────────────────────────────
 
   private uuidToBytes(uuid: string): string {

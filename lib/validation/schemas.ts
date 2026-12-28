@@ -13,12 +13,23 @@ const scheduleSchema = z.object({
   timezone: z.string().min(1).max(100),
 });
 
+const sequenceStepSchema = z.object({
+  id: z.string().min(1).max(64),
+  type: z.enum(['profile_view', 'connection_request', 'message', 'withdraw_invite']),
+  delay_days: z.number().int().min(0).max(90),
+  message: z.string().max(4000).optional(),
+}).refine(
+  (s) => s.type !== 'connection_request' || !s.message || s.message.length <= 300,
+  { message: 'Connection request note cannot exceed 300 characters' }
+);
+
 const messageTemplatesSchema = z.object({
   connection_request: z.string().max(300, 'Connection note cannot exceed 300 characters').optional(),
   initial_message: z.string().max(4000).optional(),
   follow_up_1: z.string().max(4000).optional(),
   follow_up_2: z.string().max(4000).optional(),
   follow_up_delay_days: z.number().int().min(1).max(60).optional(),
+  steps: z.array(sequenceStepSchema).max(12).optional(),
 });
 
 export const createCampaignSchema = z.object({

@@ -249,6 +249,48 @@ export async function POST(request: NextRequest) {
               continue;
             }
           }
+        } else if (action.type === 'withdraw_invite') {
+          const result = await client.withdrawInvitation(action.payload.provider_id as string);
+          success = result.success;
+          errorMsg = result.error ?? '';
+
+          if (success) {
+            await supabase.from('action_queue')
+              .update({ status: 'completed', executed_at: currentTime.toISOString() })
+              .eq('id', action.id);
+            await supabase.from('leads')
+              .update({ status: 'skipped', last_action_at: currentTime.toISOString() })
+              .eq('id', action.lead_id);
+            await supabase.from('action_logs').insert({
+              campaign_id: action.campaign_id, lead_id: action.lead_id,
+              action_type: action.type, status: 'completed',
+            });
+            processed++;
+            results.push({ actionId: action.id, status: 'completed' });
+            continue;
+          }
+        } else if (action.type === 'profile_view') {
+          const result = await client.viewProfile(action.payload.linkedin_url as string);
+          if (result.profileData) {
+            await enrichLead(supabase, action.lead_id, result.profileData, currentTime);
+          }
+          success = result.success;
+          errorMsg = result.error ?? '';
+          if (success) {
+            await supabase.from('action_queue')
+              .update({ status: 'completed', executed_at: currentTime.toISOString() })
+              .eq('id', action.id);
+            await supabase.from('leads')
+              .update({ status: 'pending', last_action_at: currentTime.toISOString() })
+              .eq('id', action.lead_id);
+            await supabase.from('action_logs').insert({
+              campaign_id: action.campaign_id, lead_id: action.lead_id,
+              action_type: action.type, status: 'completed',
+            });
+            processed++;
+            results.push({ actionId: action.id, status: 'completed' });
+            continue;
+          }
         } else {
           errorMsg = `Unknown action type: ${action.type}`;
         }

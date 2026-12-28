@@ -3,7 +3,8 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { isValidCronRequest, cronUnauthorized } from '@/lib/cron-auth';
 import { isWithinOperationalWindow, sortCampaignsByPriority } from '@/lib/scheduler/schedule';
 import { getEffectiveDailyLimit, WEEKLY_CONNECTION_LIMIT } from '@/lib/scheduler/safety';
-import type { CampaignSchedule } from '@/types';
+import { getWithdrawInviteAfterDays } from '@/lib/scheduler/sequence';
+import type { CampaignSchedule, MessageTemplate } from '@/types';
 
 const MIN_DELAY_MS = 30 * 1000;
 const MAX_DELAY_MS = 90 * 1000;
@@ -36,13 +37,7 @@ type Campaign = {
   linkedin_account_id: string;
   schedule?: CampaignSchedule | null;
   priority?: number | null;
-  message_templates: {
-    connection_request?: string;
-    initial_message?: string;
-    follow_up_1?: string;
-    follow_up_2?: string;
-    follow_up_delay_days?: number;
-  };
+  message_templates: MessageTemplate;
   daily_limit: number;
   actions_today: number;
 };
@@ -390,6 +385,37 @@ async function findNextAction(
           provider_id: lead.provider_id ?? undefined,
           template: campaign.message_templates.follow_up_2,
           lead: { first_name: lead.first_name, last_name: lead.last_name, full_name: lead.full_name, company: lead.company, title: lead.title },
+        },
+      };
+    }
+  }
+
+  // ── Priority 5: stale connection_sent → withdraw_invite ──────────────────
+  for (const campaign of campaigns) {
+    const withdrawDays = getWithdrawInviteAfterDays(campaign.message_templates);
+    if (!withdrawDays) continue;
+    const cutoff = daysAgo(withdrawDays);
+
+    const { data: lead } = await supabase
+      .from('leads')
+      .select('id, linkedin_url, campaign_id, provider_id')
+      .eq('campaign_id', campaign.id)
+      .eq('status', 'connection_sent')
+      .not('provider_id', 'is', null)
+      .lt('connection_sent_at', cutoff)
+      .order('connection_sent_at', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (lead) {
+      return {
+        type: 'withdraw_invite',
+        leadId: lead.id,
+        campaignId: lead.campaign_id,
+        fromStatus: 'connection_sent',
+        payload: {
+          linkedin_url: lead.linkedin_url,
+          provider_id: lead.provider_id,
         },
       };
     }

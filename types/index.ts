@@ -41,12 +41,22 @@ export interface CampaignSchedule {
   timezone: string;       // e.g. "America/New_York"
 }
 
+export type SequenceStepType = 'profile_view' | 'connection_request' | 'message' | 'withdraw_invite';
+
+export interface SequenceStep {
+  id: string;
+  type: SequenceStepType;
+  delay_days: number;
+  message?: string;
+}
+
 export interface MessageTemplate {
   connection_request?: string;  // max 300 chars
   initial_message?: string;
   follow_up_1?: string;
   follow_up_2?: string;
   follow_up_delay_days?: number; // days between follow-ups
+  steps?: SequenceStep[];
 }
 
 export interface Campaign {
