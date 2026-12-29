@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import {
   RefreshCw, Send, Loader2, MessageSquare, CalendarDays,
   Bold, Italic, Underline, List, Link as LinkIcon, ChevronDown,
-  Search, Sparkles, Tag,
+  Search, Sparkles, Tag, Clock, FileText, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
@@ -27,6 +27,11 @@ interface ConversationSummary {
   unread_count: number;
   last_message_at: string | null;
   last_message_preview: string;
+  ai_sentiment?: string | null;
+  ai_summary?: string | null;
+  ai_next_step?: string | null;
+  snoozed_until?: string | null;
+  snooze_reason?: string | null;
   lead: { id: string; name: string; profile_pic_url?: string | null; status: string; tags?: string[] };
   account: { id: string; name: string };
 }
@@ -162,11 +167,22 @@ function ConvItem({
         </p>
         <div className="flex items-center justify-between gap-1.5 mt-1.5">
           <p className="text-[11px] text-[#8C8C85] truncate">via {conv.account.name}</p>
-          {stage && (
-            <span className={cn('inline-flex items-center px-2 py-0 rounded-full text-[10.5px] font-medium ring-1 ring-inset shrink-0', STAGE_COLORS[stage])}>
-              {stage}
-            </span>
-          )}
+          <div className="flex items-center gap-1 shrink-0">
+            {conv.snoozed_until && (
+              <span
+                title={conv.snooze_reason ?? 'Snoozed'}
+                className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full text-[10px] font-medium bg-[#FFFAEB] text-[#B54708] ring-1 ring-inset ring-[#FEDF89]"
+              >
+                <Clock className="h-2.5 w-2.5" />
+                {new Date(conv.snoozed_until).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+              </span>
+            )}
+            {stage && (
+              <span className={cn('inline-flex items-center px-2 py-0 rounded-full text-[10.5px] font-medium ring-1 ring-inset shrink-0', STAGE_COLORS[stage])}>
+                {stage}
+              </span>
+            )}
+          </div>
         </div>
       </div>
       {conv.unread_count > 0 && (
@@ -289,6 +305,11 @@ export default function MessagesInbox() {
   const [stageFilter, setStageFilter] = useState<PipelineStage | 'all'>('all');
   const [showSnippets, setShowSnippets] = useState(false);
   const [updatingStage, setUpdatingStage] = useState(false);
+  const [drafts, setDrafts] = useState<Array<{ label: string; tone: string; body: string }>>([]);
+  const [draftingAi, setDraftingAi] = useState(false);
+  const [recap, setRecap] = useState<{ bullets: string[]; next_step: string } | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+  const [analyzingAi, setAnalyzingAi] = useState(false);
 
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
@@ -339,6 +360,8 @@ export default function MessagesInbox() {
 
   const loadConversation = useCallback(async (id: string) => {
     setLoadingMessages(true);
+    setDrafts([]);
+    setRecap(null);
     setConversations(prev => prev.map(c => c.id === id ? { ...c, unread_count: 0 } : c));
     try {
       const { data } = await axios.get(`/api/messages/conversations/${id}`);
@@ -455,6 +478,82 @@ export default function MessagesInbox() {
       ? `${editorRef.current.textContent}\n${text}`
       : text;
     setShowSnippets(false);
+  };
+
+  const applyAiDraft = (body: string) => {
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    editorRef.current.textContent = body;
+    setDrafts([]);
+  };
+
+  const handleDraftWithAi = async () => {
+    if (!activeConversation) return;
+    setDraftingAi(true);
+    try {
+      const { data } = await axios.post('/api/ai/inbox/draft', {
+        conversation_id: activeConversation.id,
+      });
+      setDrafts(data.drafts || []);
+      if (data.source === 'heuristic') {
+        toast.info('Drafts generated with smart fallback');
+      }
+    } catch {
+      toast.error('Failed to generate reply drafts');
+    } finally {
+      setDraftingAi(false);
+    }
+  };
+
+  const handleSummarizeThread = async () => {
+    if (!activeConversation) return;
+    setSummarizing(true);
+    try {
+      const { data } = await axios.post('/api/ai/inbox/summarize', {
+        conversation_id: activeConversation.id,
+      });
+      setRecap({ bullets: data.bullets || [], next_step: data.next_step || '' });
+    } catch {
+      toast.error('Failed to summarize conversation');
+    } finally {
+      setSummarizing(false);
+    }
+  };
+
+  const handleAnalyzeWithAi = async () => {
+    if (!activeConversation) return;
+    setAnalyzingAi(true);
+    try {
+      const { data } = await axios.post('/api/ai/inbox/analyze', {
+        conversation_id: activeConversation.id,
+      });
+      const updatedTags = Array.isArray(data.tags) ? data.tags : activeConversation.lead.tags;
+      setActiveConversation((prev) =>
+        prev ? { ...prev, lead: { ...prev.lead, tags: updatedTags } } : prev
+      );
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === activeConversation.id
+            ? {
+                ...c,
+                ai_sentiment: data.analysis?.sentiment,
+                ai_next_step: data.analysis?.suggested_next_step,
+                snoozed_until: data.analysis?.snoozed_until,
+                snooze_reason: data.analysis?.snooze_reason,
+                lead: { ...c.lead, tags: updatedTags },
+              }
+            : c
+        )
+      );
+      toast.success(
+        `AI tagged: ${data.analysis?.sentiment}${data.analysis?.snooze_reason ? ` · ${data.analysis.snooze_reason}` : ''}`
+      );
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { error?: string } } };
+      toast.error(e?.response?.data?.error || 'Failed to analyze reply');
+    } finally {
+      setAnalyzingAi(false);
+    }
   };
 
   const handleSync = async () => {
@@ -703,8 +802,56 @@ export default function MessagesInbox() {
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    disabled={analyzingAi}
+                    onClick={() => void handleAnalyzeWithAi()}
+                    title="Auto-tag reply sentiment & detect follow-up snooze date"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#EFF5FF] text-[#0B5CD5] ring-1 ring-inset ring-[#C9DCFD] hover:bg-[#DCE9FF] disabled:opacity-50 cursor-pointer ml-1"
+                  >
+                    {analyzingAi ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                    Auto-tag
+                  </button>
+                  <button
+                    type="button"
+                    disabled={summarizing}
+                    onClick={() => void handleSummarizeThread()}
+                    title="Generate 2-bullet thread summary"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-white text-[#575752] ring-1 ring-inset ring-[#E4E4DF] hover:bg-[#F4F4F1] disabled:opacity-50 cursor-pointer"
+                  >
+                    {summarizing ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileText className="h-3 w-3" />}
+                    Recap
+                  </button>
                 </div>
               </div>
+
+              {/* AI 2-Bullet Recap Banner */}
+              {recap && (
+                <div className="px-6 py-3 bg-[#EFF5FF]/70 border-b border-[#C9DCFD] flex items-start justify-between gap-3 shrink-0">
+                  <div className="space-y-1 text-[12.5px] text-[#141413]">
+                    <p className="font-semibold text-[#0B5CD5] inline-flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      AI Thread Recap
+                    </p>
+                    <ul className="list-disc pl-4 space-y-0.5 text-[#575752]">
+                      {recap.bullets.map((b, i) => <li key={i}>{b}</li>)}
+                    </ul>
+                    {recap.next_step && (
+                      <p className="text-[12px] font-medium text-[#141413] pt-0.5">
+                        Suggested next step: {recap.next_step}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRecap(null)}
+                    className="p-1 text-[#575752] hover:text-[#141413] cursor-pointer"
+                    aria-label="Close recap"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
               {/* Messages Stream */}
               <div className="flex-1 min-h-0 overflow-y-auto">
@@ -764,13 +911,22 @@ export default function MessagesInbox() {
                       ))}
                     </div>
 
-                    <div className="relative">
+                    <div className="relative flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleDraftWithAi()}
+                        disabled={draftingAi || !activeConversation}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[12px] font-medium bg-[#EFF5FF] border border-[#C9DCFD] text-[#0B5CD5] hover:bg-[#DCE9FF] disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        {draftingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                        Draft with AI
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => setShowSnippets((v) => !v)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[12px] font-medium text-[#0B5CD5] hover:bg-[#EFF5FF] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[12px] font-medium text-[#575752] hover:bg-[#EAEAE5] transition-colors cursor-pointer"
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
                         Snippets
                       </button>
                       {showSnippets && (
@@ -792,6 +948,36 @@ export default function MessagesInbox() {
                       )}
                     </div>
                   </div>
+
+                  {drafts.length > 0 && (
+                    <div className="px-3.5 py-2.5 border-b border-[#EFEFEA] bg-[#EFF5FF]/40 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11.5px] font-semibold text-[#0B5CD5]">
+                          Choose a draft to edit before sending:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDrafts([])}
+                          className="text-[11px] text-[#575752] hover:text-[#141413] cursor-pointer"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {drafts.map((d, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => applyAiDraft(d.body)}
+                            className="text-left p-2.5 rounded-[7px] bg-white border border-[#C9DCFD] hover:border-[#0B5CD5] transition-colors cursor-pointer"
+                          >
+                            <p className="text-[11.5px] font-semibold text-[#141413] mb-0.5">{d.label}</p>
+                            <p className="text-[12px] text-[#575752] line-clamp-2">{d.body}</p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="px-3.5 py-2.5">
                     <div

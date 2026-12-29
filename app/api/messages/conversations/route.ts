@@ -19,44 +19,62 @@ export async function GET(request: NextRequest) {
     const limit = Math.max(1, Math.min(50, parseInt(searchParams.get('limit') || '25', 10)));
     const offset = (page - 1) * limit;
 
-    let query = supabase
-      .from('conversations')
-      .select(`
-        id,
-        linkedin_account_id,
-        lead_id,
-        unread_count,
-        last_message_at,
-        updated_at,
-        leads!inner(id, full_name, first_name, last_name, profile_pic_url, status, tags),
-        linkedin_accounts!inner(id, name)
-      `, { count: 'exact' })
-      .eq('user_id', user.id)
-      .order('last_message_at', { ascending: false })
-      .range(offset, offset + limit - 1);
+    const baseSelect = `
+      id,
+      linkedin_account_id,
+      lead_id,
+      unread_count,
+      last_message_at,
+      updated_at,
+      leads!inner(id, full_name, first_name, last_name, profile_pic_url, status, tags),
+      linkedin_accounts!inner(id, name)
+    `;
 
-    if (accountId) {
-      query = query.eq('linkedin_account_id', accountId);
-    }
+    const aiSelect = `
+      id,
+      linkedin_account_id,
+      lead_id,
+      unread_count,
+      last_message_at,
+      updated_at,
+      ai_sentiment,
+      ai_summary,
+      ai_next_step,
+      snoozed_until,
+      snooze_reason,
+      leads!inner(id, full_name, first_name, last_name, profile_pic_url, status, tags),
+      linkedin_accounts!inner(id, name)
+    `;
 
-    if (from) {
-      const fromDate = new Date(from);
-      if (!Number.isNaN(fromDate.getTime())) {
-        query = query.gte('last_message_at', fromDate.toISOString());
+    const runListQuery = (selectCols: string) => {
+      let q = supabase
+        .from('conversations')
+        .select(selectCols, { count: 'exact' })
+        .eq('user_id', user.id)
+        .order('last_message_at', { ascending: false })
+        .range(offset, offset + limit - 1);
+
+      if (accountId) q = q.eq('linkedin_account_id', accountId);
+      if (from) {
+        const fromDate = new Date(from);
+        if (!Number.isNaN(fromDate.getTime())) q = q.gte('last_message_at', fromDate.toISOString());
       }
-    }
-
-    if (to) {
-      const toDate = new Date(`${to}T23:59:59.999Z`);
-      if (!Number.isNaN(toDate.getTime())) {
-        query = query.lte('last_message_at', toDate.toISOString());
+      if (to) {
+        const toDate = new Date(`${to}T23:59:59.999Z`);
+        if (!Number.isNaN(toDate.getTime())) q = q.lte('last_message_at', toDate.toISOString());
       }
-    }
+      return q;
+    };
 
-    const { data: conversations, error, count } = await query;
+    let { data: conversations, error, count } = await runListQuery(aiSelect);
+    if (error && (error.code === '42703' || /ai_sentiment|snoozed_until/i.test(error.message))) {
+      ({ data: conversations, error, count } = await runListQuery(baseSelect));
+    }
     if (error) throw error;
 
-    const conversationIds = (conversations ?? []).map((c: { id: string }) => c.id);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const conversationRows = (conversations ?? []) as any[];
+    const conversationIds = conversationRows.map((c: { id: string }) => c.id);
 
     const lastMessageMap = new Map<string, { content_text: string; sent_at: string }>();
     if (conversationIds.length) {
@@ -76,7 +94,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const result = (conversations ?? []).map((conversation: any) => {
+    const result = conversationRows.map((conversation: any) => {
       const lead = Array.isArray(conversation.leads) ? conversation.leads[0] : conversation.leads;
       const account = Array.isArray(conversation.linkedin_accounts)
         ? conversation.linkedin_accounts[0]
@@ -91,6 +109,11 @@ export async function GET(request: NextRequest) {
         unread_count: conversation.unread_count,
         last_message_at: conversation.last_message_at,
         last_message_preview: lastMessage?.content_text ?? '',
+        ai_sentiment: conversation.ai_sentiment ?? null,
+        ai_summary: conversation.ai_summary ?? null,
+        ai_next_step: conversation.ai_next_step ?? null,
+        snoozed_until: conversation.snoozed_until ?? null,
+        snooze_reason: conversation.snooze_reason ?? null,
         lead: {
           id: lead?.id,
           name: leadName,

@@ -2,6 +2,9 @@ import { randomUUID } from 'crypto';
 import { createLinkedInClient } from '@/lib/linkedin/client';
 import { decryptSecret, encryptSecret } from '@/lib/crypto';
 import { dispatchWebhookEvent } from '@/lib/webhooks/dispatcher';
+import { loadUserAiContext } from '@/lib/ai/config';
+import { analyzeReplyWithAi } from '@/lib/ai/inbox';
+import { toggleLeadStageTag } from '@/lib/inbox/helpers';
 
 type SupabaseClientLike = {
   from: (table: string) => {
@@ -761,6 +764,8 @@ export async function syncMessagesForUser(
         if (hasInbound) {
           // Use the earliest inbound message timestamp as replied_at
           const firstInbound = rowsToInsert.find((m) => m.direction === 'inbound');
+          const latestInbound = [...rowsToInsert].reverse().find((m) => m.direction === 'inbound') ?? firstInbound;
+
           await supabase
             .from('leads')
             .update({
@@ -776,12 +781,50 @@ export async function syncMessagesForUser(
               'connected',
             ]);
 
+          // Auto sentiment tagging & snooze reminder detection (best-effort)
+          let aiSentiment: string | null = null;
+          let aiNextStep: string | null = null;
+          try {
+            const aiCtx = await loadUserAiContext(supabase, userId);
+            const analysis = await analyzeReplyWithAi(latestInbound!.content_text, aiCtx.runtimeConfig);
+            aiSentiment = analysis.sentiment;
+            aiNextStep = analysis.suggested_next_step;
+
+            await supabase
+              .from('conversations')
+              .update({
+                ai_sentiment: analysis.sentiment,
+                ai_next_step: analysis.suggested_next_step,
+                snoozed_until: analysis.snoozed_until,
+                snooze_reason: analysis.snooze_reason,
+              })
+              .eq('id', local.id);
+
+            if (analysis.pipeline_stage) {
+              const { data: leadRow } = await supabase
+                .from('leads')
+                .select('tags')
+                .eq('id', local.lead_id)
+                .maybeSingle();
+              const existingTags = Array.isArray(leadRow?.tags) ? (leadRow.tags as string[]) : [];
+              const nextTags = toggleLeadStageTag(
+                existingTags.filter((t) => t !== analysis.pipeline_stage),
+                analysis.pipeline_stage
+              );
+              await supabase.from('leads').update({ tags: nextTags }).eq('id', local.lead_id);
+            }
+          } catch {
+            // Never disrupt sync if AI tagging or new columns are unavailable
+          }
+
           await dispatchWebhookEvent(supabase, userId, 'lead.replied', {
             lead_id: local.lead_id,
             conversation_id: local.id,
             account_id: accountIdValue,
             message: firstInbound!.content_text,
             replied_at: firstInbound!.sent_at,
+            ...(aiSentiment ? { ai_sentiment: aiSentiment } : {}),
+            ...(aiNextStep ? { suggested_next_step: aiNextStep } : {}),
           });
         }
       }
