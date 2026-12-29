@@ -22,8 +22,6 @@ import {
 } from '@/lib/inbox/helpers';
 import { LinkedInAccount } from '@/types';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 interface ConversationSummary {
   id: string;
   unread_count: number;
@@ -48,8 +46,6 @@ interface ConversationDetails {
   lead: { id: string; name: string; profile_pic_url?: string | null; status: string; tags?: string[] };
   account: { id: string; name: string };
 }
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function fmtShort(value: string | null): string {
   if (!value) return '';
@@ -96,7 +92,6 @@ function mergeConversations(
   return next;
 }
 
-// Group messages by calendar date for date separators
 function groupByDate(messages: MessageItem[]): Array<{ date: string; items: MessageItem[] }> {
   const groups: Array<{ date: string; items: MessageItem[] }> = [];
   for (const msg of messages) {
@@ -109,15 +104,12 @@ function groupByDate(messages: MessageItem[]): Array<{ date: string; items: Mess
   return groups;
 }
 
-// ─── Avatar ───────────────────────────────────────────────────────────────────
-
 const AVATAR_COLORS = [
-  'bg-indigo-100 text-indigo-700',
-  'bg-violet-100 text-violet-700',
-  'bg-emerald-100 text-emerald-700',
-  'bg-amber-100 text-amber-700',
-  'bg-rose-100 text-rose-700',
-  'bg-sky-100 text-sky-700',
+  'bg-[#EFF5FF] text-[#0B5CD5] border border-[#C9DCFD]',
+  'bg-[#ECFDF3] text-[#157F4B] border border-[#ABEFC6]',
+  'bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89]',
+  'bg-[#FEF3F2] text-[#B42318] border border-[#FECDCA]',
+  'bg-[#F4F4F1] text-[#141413] border border-[#D4D4CE]',
 ];
 
 function nameColor(name: string) {
@@ -127,15 +119,13 @@ function nameColor(name: string) {
 }
 
 function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' }) {
-  const cls = size === 'sm' ? 'h-7 w-7 text-[10px]' : 'h-8 w-8 text-xs';
+  const cls = size === 'sm' ? 'h-7 w-7 text-[10.5px]' : 'h-9 w-9 text-xs';
   return (
     <div className={cn('rounded-full font-semibold flex items-center justify-center shrink-0', cls, nameColor(name))}>
       {name[0]?.toUpperCase() ?? '?'}
     </div>
   );
 }
-
-// ─── Conversation list item ───────────────────────────────────────────────────
 
 function ConvItem({
   conv,
@@ -151,32 +141,36 @@ function ConvItem({
     <button
       onClick={onClick}
       className={cn(
-        'w-full text-left px-4 py-3.5 transition-colors flex items-start gap-3',
-        active ? 'bg-indigo-50 border-l-2 border-indigo-500' : 'border-l-2 border-transparent hover:bg-zinc-50',
+        'w-full text-left px-4 py-3.5 transition-colors flex items-start gap-3 cursor-pointer',
+        active
+          ? 'bg-[#EFF5FF] border-l-[3px] border-[#0B5CD5]'
+          : 'border-l-[3px] border-transparent hover:bg-[#F9F9F7]',
       )}
     >
       <Avatar name={conv.lead.name} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2 mb-0.5">
-          <p className={cn('text-sm truncate leading-snug', active ? 'font-semibold text-indigo-700' : 'font-medium text-zinc-800')}>
+          <p className={cn('text-[13.5px] truncate leading-snug', active ? 'font-semibold text-[#141413]' : 'font-medium text-[#141413]')}>
             {conv.lead.name}
           </p>
-          <span className="text-[11px] text-zinc-400 shrink-0 tabular-nums">{fmtShort(conv.last_message_at)}</span>
+          <span className={cn('text-[11px] shrink-0 tabular-nums', active ? 'text-[#0B5CD5] font-semibold' : 'text-[#8C8C85]')}>
+            {fmtShort(conv.last_message_at)}
+          </span>
         </div>
-        <p className="text-xs text-zinc-500 truncate leading-snug">
+        <p className="text-[12.5px] text-[#575752] truncate leading-snug">
           {conv.last_message_preview || 'No messages yet'}
         </p>
-        <div className="flex items-center gap-1.5 mt-1">
-          <p className="text-[11px] text-zinc-400 truncate">{conv.account.name}</p>
+        <div className="flex items-center justify-between gap-1.5 mt-1.5">
+          <p className="text-[11px] text-[#8C8C85] truncate">via {conv.account.name}</p>
           {stage && (
-            <span className={cn('inline-flex items-center px-1.5 py-0 rounded-full text-[10px] font-medium ring-1 ring-inset shrink-0', STAGE_COLORS[stage])}>
+            <span className={cn('inline-flex items-center px-2 py-0 rounded-full text-[10.5px] font-medium ring-1 ring-inset shrink-0', STAGE_COLORS[stage])}>
               {stage}
             </span>
           )}
         </div>
       </div>
       {conv.unread_count > 0 && (
-        <span className="shrink-0 h-4 min-w-4 px-1 rounded-full bg-indigo-600 text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+        <span className="shrink-0 h-4.5 min-w-4.5 px-1.5 rounded-full bg-[#0B5CD5] text-white text-[10.5px] font-semibold flex items-center justify-center tabular-nums">
           {conv.unread_count}
         </span>
       )}
@@ -184,25 +178,21 @@ function ConvItem({
   );
 }
 
-// ─── Conversation list skeleton ───────────────────────────────────────────────
-
 function ConvSkeleton() {
   return (
-    <div className="px-4 py-3.5 flex items-start gap-3 border-l-2 border-transparent">
-      <div className="h-8 w-8 rounded-full bg-zinc-100 animate-pulse shrink-0" />
+    <div className="px-4 py-4 flex items-start gap-3">
+      <div className="h-9 w-9 rounded-full bg-[#EFEFEA] animate-pulse shrink-0" />
       <div className="flex-1 space-y-2 pt-0.5">
         <div className="flex justify-between gap-2">
-          <div className="h-3 bg-zinc-100 rounded animate-pulse w-28" />
-          <div className="h-2.5 bg-zinc-100 rounded animate-pulse w-10" />
+          <div className="h-3.5 bg-[#EFEFEA] rounded animate-pulse w-28" />
+          <div className="h-2.5 bg-[#EFEFEA] rounded animate-pulse w-10" />
         </div>
-        <div className="h-2.5 bg-zinc-100 rounded animate-pulse w-40" />
-        <div className="h-2 bg-zinc-100 rounded animate-pulse w-20" />
+        <div className="h-3 bg-[#EFEFEA] rounded animate-pulse w-44" />
+        <div className="h-2.5 bg-[#EFEFEA] rounded animate-pulse w-24" />
       </div>
     </div>
   );
 }
-
-// ─── Message bubble ───────────────────────────────────────────────────────────
 
 function MessageBubble({
   msg,
@@ -214,30 +204,21 @@ function MessageBubble({
   senderName: string;
 }) {
   return (
-    <div className={cn('flex items-end gap-2', isOutbound ? 'flex-row-reverse' : 'flex-row')}>
-      {/* Avatar — only for inbound */}
-      {!isOutbound && (
-        <Avatar name={senderName} size="sm" />
-      )}
+    <div className={cn('flex items-end gap-2.5', isOutbound ? 'flex-row-reverse' : 'flex-row')}>
+      {!isOutbound && <Avatar name={senderName} size="sm" />}
 
-      <div className={cn('flex flex-col gap-1', isOutbound ? 'items-end' : 'items-start', 'max-w-[72%]')}>
-        {/* Bubble */}
+      <div className={cn('flex flex-col gap-1', isOutbound ? 'items-end' : 'items-start', 'max-w-[70%]')}>
         <div
           className={cn(
-            'px-4 py-2.5 text-sm leading-relaxed break-words [overflow-wrap:anywhere]',
+            'px-4 py-3 text-[13.5px] leading-relaxed break-words [overflow-wrap:anywhere]',
             isOutbound
-              ? 'bg-indigo-600 text-white rounded-2xl rounded-br-sm shadow-sm'
-              : 'bg-white text-zinc-800 rounded-2xl rounded-bl-sm border border-zinc-200 shadow-sm',
+              ? 'bg-white text-[#141413] rounded-[12px] rounded-br-[3px] border border-[#E4E4DF]'
+              : 'bg-[#EFF5FF] text-[#141413] rounded-[12px] rounded-bl-[3px] border border-[#C9DCFD]',
           )}
         >
           {msg.content_html ? (
             <div
-              className={cn(
-                'prose prose-sm max-w-none',
-                isOutbound
-                  ? '[&_a]:text-indigo-200 [&_strong]:text-white [&_em]:text-indigo-100'
-                  : '[&_a]:text-indigo-600',
-              )}
+              className="prose prose-sm max-w-none [&_a]:text-[#0B5CD5] [&_strong]:text-[#141413]"
               dangerouslySetInnerHTML={{ __html: msg.content_html }}
             />
           ) : (
@@ -245,19 +226,13 @@ function MessageBubble({
           )}
         </div>
 
-        {/* Timestamp */}
-        <span className="text-[11px] text-zinc-400 px-1 tabular-nums">
+        <span className="text-[11px] text-[#8C8C85] px-1 tabular-nums">
           {fmtTime(msg.sent_at)}
         </span>
       </div>
-
-      {/* Spacer for outbound to keep bubble from touching edge */}
-      {isOutbound && <div className="w-7 shrink-0" />}
     </div>
   );
 }
-
-// ─── Date separator ───────────────────────────────────────────────────────────
 
 function DateSeparator({ dateStr }: { dateStr: string }) {
   const label = (() => {
@@ -272,36 +247,31 @@ function DateSeparator({ dateStr }: { dateStr: string }) {
   })();
 
   return (
-    <div className="flex items-center gap-3 py-2">
-      <div className="flex-1 h-px bg-zinc-100" />
-      <span className="text-[11px] font-medium text-zinc-400 shrink-0">{label}</span>
-      <div className="flex-1 h-px bg-zinc-100" />
+    <div className="flex items-center gap-3 py-3">
+      <div className="flex-1 h-px bg-[#E4E4DF]" />
+      <span className="text-[11.5px] font-medium text-[#8C8C85] shrink-0">{label}</span>
+      <div className="flex-1 h-px bg-[#E4E4DF]" />
     </div>
   );
 }
 
-// ─── Message area skeleton ────────────────────────────────────────────────────
-
 function MessageSkeleton() {
   return (
-    <div className="flex-1 flex flex-col justify-end gap-4 p-6">
+    <div className="flex-1 flex flex-col justify-end gap-4 p-7">
       {[
-        { out: false, w: 'w-48' },
-        { out: true,  w: 'w-64' },
-        { out: false, w: 'w-56' },
-        { out: true,  w: 'w-40' },
+        { out: false, w: 'w-52' },
+        { out: true,  w: 'w-72' },
+        { out: false, w: 'w-64' },
+        { out: true,  w: 'w-48' },
       ].map((s, i) => (
         <div key={i} className={cn('flex items-end gap-2', s.out ? 'flex-row-reverse' : 'flex-row')}>
-          {!s.out && <div className="h-7 w-7 rounded-full bg-zinc-100 animate-pulse shrink-0" />}
-          <div className={cn('h-10 rounded-2xl bg-zinc-100 animate-pulse', s.w)} />
-          {s.out && <div className="w-7 shrink-0" />}
+          {!s.out && <div className="h-7 w-7 rounded-full bg-[#EFEFEA] animate-pulse shrink-0" />}
+          <div className={cn('h-11 rounded-[12px] bg-[#EFEFEA] animate-pulse', s.w)} />
         </div>
       ))}
     </div>
   );
 }
-
-// ─── Main component ───────────────────────────────────────────────────────────
 
 export default function MessagesInbox() {
   const PAGE_SIZE = 25;
@@ -360,8 +330,6 @@ export default function MessagesInbox() {
   useEffect(() => { conversationsRef.current = conversations; }, [conversations]);
   useEffect(() => { activeConversationRef.current = activeConversation; }, [activeConversation]);
 
-  // ── Data fetching ────────────────────────────────────────────────────────────
-
   const fetchAccounts = useCallback(async () => {
     try {
       const { data } = await axios.get('/api/accounts');
@@ -371,7 +339,6 @@ export default function MessagesInbox() {
 
   const loadConversation = useCallback(async (id: string) => {
     setLoadingMessages(true);
-    // Optimistically clear the unread badge immediately
     setConversations(prev => prev.map(c => c.id === id ? { ...c, unread_count: 0 } : c));
     try {
       const { data } = await axios.get(`/api/messages/conversations/${id}`);
@@ -425,7 +392,6 @@ export default function MessagesInbox() {
   useEffect(() => { void fetchAccounts(); }, [fetchAccounts]);
   useEffect(() => { setConversationPage(1); void fetchConversations(1, false); }, [fetchConversations]);
 
-  // ── Realtime subscription for live incoming messages & conversation updates ─
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
@@ -491,8 +457,6 @@ export default function MessagesInbox() {
     setShowSnippets(false);
   };
 
-  // ── Actions ──────────────────────────────────────────────────────────────────
-
   const handleSync = async () => {
     setSyncing(true);
     try {
@@ -546,38 +510,37 @@ export default function MessagesInbox() {
     }
   };
 
-  // ── Render ───────────────────────────────────────────────────────────────────
-
   return (
-    <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden flex flex-col" style={{ height: 'calc(100vh - 160px)', minHeight: '600px' }}>
-
-      {/* ── Top toolbar ── */}
-      <div className="px-5 py-3 border-b border-zinc-100 flex items-center justify-between gap-3 flex-wrap shrink-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Account selector */}
+    <div className="flex-1 bg-white flex flex-col min-h-0 overflow-hidden">
+      {/* Top Filter & Sync Toolbar */}
+      <div className="px-7 py-3 border-b border-[#E4E4DF] bg-[#F9F9F7] flex items-center justify-between gap-3 flex-wrap shrink-0">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <div className="relative">
             <select
               value={selectedAccountId}
               onChange={e => setSelectedAccountId(e.target.value)}
-              className="h-8 appearance-none pl-3 pr-7 rounded-lg border border-zinc-200 text-xs text-zinc-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 hover:border-zinc-300 transition-colors"
+              className="h-8 appearance-none pl-3 pr-7 rounded-[7px] border border-[#E4E4DF] text-[12.5px] text-[#141413] bg-white focus:outline-none focus:ring-2 focus:ring-[#0B5CD5]"
             >
               <option value="all">All accounts</option>
               {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
-            <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-zinc-400 pointer-events-none" />
+            <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8C8C85] pointer-events-none" />
           </div>
 
-          {/* Date range */}
-          <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-            <CalendarDays className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+          <div className="flex items-center gap-1.5 text-xs text-[#575752]">
+            <CalendarDays className="h-3.5 w-3.5 text-[#8C8C85] shrink-0" />
             <input
-              type="date" value={fromDate} onChange={e => setFromDate(e.target.value)}
-              className="h-8 rounded-lg border border-zinc-200 px-2.5 text-xs text-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 hover:border-zinc-300 transition-colors"
+              type="date"
+              value={fromDate}
+              onChange={e => setFromDate(e.target.value)}
+              className="h-8 rounded-[7px] border border-[#E4E4DF] bg-white px-2.5 text-[12px] text-[#141413] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5]"
             />
-            <span className="text-zinc-300">–</span>
+            <span className="text-[#8C8C85]">–</span>
             <input
-              type="date" value={toDate} onChange={e => setToDate(e.target.value)}
-              className="h-8 rounded-lg border border-zinc-200 px-2.5 text-xs text-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 hover:border-zinc-300 transition-colors"
+              type="date"
+              value={toDate}
+              onChange={e => setToDate(e.target.value)}
+              className="h-8 rounded-[7px] border border-[#E4E4DF] bg-white px-2.5 text-[12px] text-[#141413] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5]"
             />
           </div>
         </div>
@@ -585,26 +548,24 @@ export default function MessagesInbox() {
         <button
           onClick={handleSync}
           disabled={syncing}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 disabled:opacity-60 transition-colors"
+          className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[7px] bg-[#0B5CD5] text-white text-[12.5px] font-medium hover:bg-[#094BB0] disabled:opacity-60 transition-colors cursor-pointer"
         >
           {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          Sync
+          Sync Messages
         </button>
       </div>
 
-      {/* ── Body: sidebar + chat ── */}
+      {/* Main Split: 340px Thread Rail | Full-Height Chat & Composer */}
       <div className="flex flex-1 min-h-0">
-
-        {/* ── Left: conversation list ── */}
-        <div className="w-[300px] shrink-0 border-r border-zinc-100 flex flex-col min-h-0">
-          {/* List header + Search & Filters */}
-          <div className="px-3 py-2.5 border-b border-zinc-100 space-y-2 shrink-0">
-            <div className="flex items-center justify-between px-1">
-              <p className="text-xs font-medium text-zinc-400 uppercase tracking-wide">
+        {/* Left Conversation Rail */}
+        <div className="w-[340px] shrink-0 border-r border-[#E4E4DF] flex flex-col min-h-0 bg-white">
+          <div className="p-3.5 border-b border-[#E4E4DF] space-y-2.5 shrink-0">
+            <div className="flex items-center justify-between">
+              <p className="text-[12.5px] font-semibold text-[#141413]">
                 Conversations
                 {visibleConversations.length > 0 && (
-                  <span className="ml-1.5 text-zinc-300 font-normal normal-case tracking-normal">
-                    {visibleConversations.length}
+                  <span className="ml-1.5 text-[#8C8C85] font-normal tabular-nums">
+                    ({visibleConversations.length})
                   </span>
                 )}
               </p>
@@ -612,60 +573,63 @@ export default function MessagesInbox() {
                 type="button"
                 onClick={() => setUnreadOnly((v) => !v)}
                 className={cn(
-                  'px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors',
+                  'px-2.5 py-0.5 rounded-full text-[11.5px] font-medium transition-colors cursor-pointer border',
                   unreadOnly
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200'
+                    ? 'bg-[#0B5CD5] border-[#0B5CD5] text-white'
+                    : 'bg-[#F4F4F1] border-[#E4E4DF] text-[#575752] hover:text-[#141413]'
                 )}
               >
-                Unread
+                Unread only
               </button>
             </div>
+
             <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8C8C85]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search leads or messages..."
-                className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-zinc-200 text-xs text-zinc-700 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                placeholder="Search leads or messages…"
+                className="w-full h-8 pl-8 pr-3 rounded-[7px] border border-[#E4E4DF] text-[12.5px] text-[#141413] placeholder:text-[#8C8C85] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5]"
               />
             </div>
+
             <div className="relative">
               <select
                 value={stageFilter}
                 onChange={(e) => setStageFilter(e.target.value as PipelineStage | 'all')}
-                className="w-full h-7 appearance-none pl-2.5 pr-7 rounded-lg border border-zinc-200 text-[11px] text-zinc-600 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full h-8 appearance-none pl-3 pr-7 rounded-[7px] border border-[#E4E4DF] text-[12px] text-[#575752] bg-[#F9F9F7] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5]"
               >
                 <option value="all">All pipeline stages</option>
                 {PIPELINE_STAGES.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
-              <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-zinc-400 pointer-events-none" />
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8C8C85] pointer-events-none" />
             </div>
           </div>
 
-          {/* List body */}
           {loadingConversations && !conversations.length ? (
-            <div className="flex-1 overflow-hidden divide-y divide-zinc-50">
+            <div className="flex-1 overflow-hidden divide-y divide-[#EFEFEA]">
               {Array.from({ length: 6 }).map((_, i) => <ConvSkeleton key={i} />)}
             </div>
           ) : visibleConversations.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-              <MessageSquare className="h-8 w-8 text-zinc-200 mb-2" />
-              <p className="text-sm font-medium text-zinc-500 mb-0.5">No conversations</p>
-              <p className="text-xs text-zinc-400">Try adjusting your search or filters</p>
+              <div className="w-10 h-10 rounded-[8px] bg-[#F4F4F1] border border-[#E4E4DF] flex items-center justify-center mb-3">
+                <MessageSquare className="h-5 w-5 text-[#8C8C85]" />
+              </div>
+              <p className="text-[13.5px] font-semibold text-[#141413] mb-0.5">No conversations</p>
+              <p className="text-[12px] text-[#8C8C85]">Adjust your filters or sync messages</p>
             </div>
           ) : (
             <>
               {refreshingConversations && (
-                <div className="px-4 py-2 border-b border-zinc-100 text-[11px] text-zinc-400 flex items-center gap-1.5 shrink-0">
-                  <Loader2 className="h-3 w-3 animate-spin text-indigo-400" />
-                  Refreshing...
+                <div className="px-4 py-2 border-b border-[#E4E4DF] text-[11.5px] text-[#8C8C85] flex items-center gap-1.5 shrink-0">
+                  <Loader2 className="h-3 w-3 animate-spin text-[#0B5CD5]" />
+                  Refreshing…
                 </div>
               )}
-              <div className="flex-1 min-h-0 overflow-y-auto scrollbar-hide divide-y divide-zinc-50">
+              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#EFEFEA]">
                 {visibleConversations.map(conv => (
                   <ConvItem
                     key={conv.id}
@@ -676,14 +640,14 @@ export default function MessagesInbox() {
                 ))}
               </div>
               {conversationPage < conversationPages && (
-                <div className="p-3 border-t border-zinc-100 shrink-0">
+                <div className="p-3 border-t border-[#E4E4DF] shrink-0">
                   <button
                     onClick={() => void fetchConversations(conversationPage + 1, true)}
                     disabled={loadingMoreConversations}
-                    className="w-full h-8 rounded-lg border border-zinc-200 text-xs font-medium text-zinc-600 hover:bg-zinc-50 disabled:opacity-60 transition-colors"
+                    className="w-full h-8 rounded-[7px] border border-[#E4E4DF] text-[12.5px] font-medium text-[#141413] hover:bg-[#F9F9F7] disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     {loadingMoreConversations
-                      ? <span className="flex items-center justify-center gap-1.5"><Loader2 className="h-3 w-3 animate-spin" />Loading...</span>
+                      ? <span className="flex items-center justify-center gap-1.5"><Loader2 className="h-3 w-3 animate-spin" />Loading…</span>
                       : 'Load more'}
                   </button>
                 </div>
@@ -692,36 +656,34 @@ export default function MessagesInbox() {
           )}
         </div>
 
-        {/* ── Right: chat panel ── */}
-        <div className="flex-1 flex flex-col min-h-0 min-w-0">
+        {/* Right Chat Workspace */}
+        <div className="flex-1 flex flex-col min-h-0 min-w-0 bg-[#F9F9F7]">
           {!activeConversation ? (
-            /* Empty state */
             <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-              <div className="w-14 h-14 rounded-2xl bg-zinc-100 flex items-center justify-center mb-4">
-                <MessageSquare className="h-7 w-7 text-zinc-400" />
+              <div className="w-12 h-12 rounded-[10px] bg-white border border-[#E4E4DF] flex items-center justify-center mb-4">
+                <MessageSquare className="h-6 w-6 text-[#8C8C85]" />
               </div>
-              <p className="text-sm font-semibold text-zinc-600 mb-1">No conversation selected</p>
-              <p className="text-xs text-zinc-400">Pick a conversation from the left to start reading</p>
+              <p className="text-[15px] font-semibold text-[#141413] mb-1">No conversation selected</p>
+              <p className="text-[13px] text-[#8C8C85]">Select a thread on the left to read and reply</p>
             </div>
           ) : (
             <>
-              {/* Chat header */}
-              <div className="px-5 py-3.5 border-b border-zinc-100 bg-white flex items-center justify-between gap-3 flex-wrap shrink-0">
+              {/* Chat Header + Stage Quick-Tagger */}
+              <div className="px-6 py-3.5 border-b border-[#E4E4DF] bg-white flex items-center justify-between gap-3 flex-wrap shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <Avatar name={activeConversation.lead.name} />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-zinc-900 truncate leading-snug">
+                    <p className="text-[14.5px] font-semibold text-[#141413] truncate leading-snug">
                       {activeConversation.lead.name}
                     </p>
-                    <p className="text-xs text-zinc-400 truncate leading-snug">
+                    <p className="text-[12px] text-[#8C8C85] truncate leading-snug">
                       via {activeConversation.account.name}
                     </p>
                   </div>
                 </div>
 
-                {/* Pipeline stage quick-tagger */}
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <Tag className="h-3.5 w-3.5 text-zinc-400 mr-0.5" />
+                  <Tag className="h-3.5 w-3.5 text-[#8C8C85] mr-0.5" />
                   {PIPELINE_STAGES.map((stage) => {
                     const isSelected = getLeadStage(activeConversation.lead.tags) === stage;
                     return (
@@ -731,10 +693,10 @@ export default function MessagesInbox() {
                         disabled={updatingStage}
                         onClick={() => void handleToggleStage(stage)}
                         className={cn(
-                          'px-2 py-0.5 rounded-full text-[11px] font-medium ring-1 ring-inset transition-all',
+                          'px-2.5 py-0.5 rounded-full text-[11.5px] font-medium ring-1 ring-inset transition-all cursor-pointer',
                           isSelected
                             ? STAGE_COLORS[stage]
-                            : 'bg-white text-zinc-500 ring-zinc-200 hover:bg-zinc-50'
+                            : 'bg-white text-[#575752] ring-[#E4E4DF] hover:bg-[#F4F4F1]'
                         )}
                       >
                         {stage}
@@ -744,20 +706,20 @@ export default function MessagesInbox() {
                 </div>
               </div>
 
-              {/* Messages area */}
-              <div className="flex-1 min-h-0 overflow-y-auto scrollbar-hide bg-zinc-50/40">
+              {/* Messages Stream */}
+              <div className="flex-1 min-h-0 overflow-y-auto">
                 {loadingMessages ? (
                   <MessageSkeleton />
                 ) : sortedMessages.length === 0 ? (
                   <div className="h-full flex items-center justify-center">
-                    <p className="text-sm text-zinc-400">No messages yet</p>
+                    <p className="text-[13.5px] text-[#8C8C85]">No messages yet in this thread</p>
                   </div>
                 ) : (
-                  <div className="px-6 py-5 space-y-1">
+                  <div className="px-7 py-5 space-y-2">
                     {messageGroups.map(group => (
                       <div key={group.date}>
                         <DateSeparator dateStr={group.date} />
-                        <div className="space-y-3 mt-1">
+                        <div className="space-y-3.5 mt-1">
                           {group.items.map(msg => {
                             const isOutbound =
                               msg.direction === 'outbound' || msg.sender_type === 'linkedin_account';
@@ -778,87 +740,87 @@ export default function MessagesInbox() {
                 )}
               </div>
 
-              {/* Composer */}
-              <div className="border-t border-zinc-100 bg-white shrink-0">
-                {/* Formatting toolbar + Quick Reply Snippets */}
-                <div className="relative flex items-center justify-between px-4 pt-3 pb-1 border-b border-zinc-50">
-                  <div className="flex items-center gap-0.5">
-                    {([
-                      ['bold', Bold, 'Bold'],
-                      ['italic', Italic, 'Italic'],
-                      ['underline', Underline, 'Underline'],
-                      ['insertUnorderedList', List, 'Bullet list'],
-                      ['createLink', LinkIcon, 'Insert link'],
-                    ] as const).map(([cmd, Icon, label]) => (
+              {/* Rich Composer */}
+              <div className="p-4 bg-white border-t border-[#E4E4DF] shrink-0">
+                <div className="rounded-[10px] border border-[#D4D4CE] bg-white overflow-hidden focus-within:border-[#0B5CD5] focus-within:ring-1 focus-within:ring-[#0B5CD5]">
+                  <div className="relative flex items-center justify-between px-3.5 py-2 border-b border-[#EFEFEA] bg-[#F9F9F7]">
+                    <div className="flex items-center gap-0.5">
+                      {([
+                        ['bold', Bold, 'Bold'],
+                        ['italic', Italic, 'Italic'],
+                        ['underline', Underline, 'Underline'],
+                        ['insertUnorderedList', List, 'Bullet list'],
+                        ['createLink', LinkIcon, 'Insert link'],
+                      ] as const).map(([cmd, Icon, label]) => (
+                        <button
+                          key={cmd}
+                          type="button"
+                          onClick={() => runCmd(cmd)}
+                          title={label}
+                          className="p-1.5 rounded-[6px] text-[#575752] hover:text-[#141413] hover:bg-[#EAEAE5] transition-colors cursor-pointer"
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="relative">
                       <button
-                        key={cmd}
-                        onClick={() => runCmd(cmd)}
-                        title={label}
-                        className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors"
+                        type="button"
+                        onClick={() => setShowSnippets((v) => !v)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[12px] font-medium text-[#0B5CD5] hover:bg-[#EFF5FF] transition-colors cursor-pointer"
                       >
-                        <Icon className="h-3.5 w-3.5" />
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Snippets
                       </button>
-                    ))}
+                      {showSnippets && (
+                        <div className="absolute right-0 bottom-full mb-1.5 w-72 bg-white rounded-[10px] border border-[#E4E4DF] shadow-xl p-1.5 z-20 space-y-0.5">
+                          {REPLY_SNIPPETS.map((snippet) => (
+                            <button
+                              key={snippet.label}
+                              type="button"
+                              onClick={() => insertSnippet(snippet.body)}
+                              className="w-full text-left px-3 py-2 rounded-[7px] hover:bg-[#F9F9F7] transition-colors cursor-pointer"
+                            >
+                              <p className="text-[12.5px] font-semibold text-[#141413]">{snippet.label}</p>
+                              <p className="text-[11.5px] text-[#8C8C85] truncate mt-0.5">
+                                {formatReplySnippet(snippet.body, activeConversation.lead.name)}
+                              </p>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="relative">
+                  <div className="px-3.5 py-2.5">
+                    <div
+                      ref={editorRef}
+                      contentEditable
+                      onKeyDown={handleKeyDown}
+                      className={cn(
+                        'min-h-[68px] max-h-[140px] overflow-y-auto scrollbar-hide',
+                        'text-[13.5px] text-[#141413] leading-relaxed',
+                        'break-words [overflow-wrap:anywhere]',
+                        'focus:outline-none',
+                        'empty:before:content-[attr(data-placeholder)] empty:before:text-[#8C8C85] empty:before:pointer-events-none',
+                      )}
+                      suppressContentEditableWarning
+                      data-placeholder="Write a reply… (⌘↵ to send)"
+                    />
+                  </div>
+
+                  <div className="px-3.5 py-2 border-t border-[#F4F4F1] flex items-center justify-between">
+                    <p className="text-[11.5px] text-[#8C8C85]">Press ⌘↵ to send</p>
                     <button
-                      type="button"
-                      onClick={() => setShowSnippets((v) => !v)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-indigo-600 hover:bg-indigo-50 transition-colors"
+                      onClick={handleSend}
+                      disabled={sending || !activeConversation}
+                      className="inline-flex items-center gap-1.5 h-8 px-4 rounded-[7px] bg-[#0B5CD5] text-white text-[12.5px] font-medium hover:bg-[#094BB0] disabled:opacity-60 transition-colors cursor-pointer"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Snippets
+                      {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                      Send
                     </button>
-                    {showSnippets && (
-                      <div className="absolute right-0 bottom-full mb-1 w-72 bg-white rounded-xl border border-zinc-200 shadow-lg p-1.5 z-20 space-y-0.5">
-                        {REPLY_SNIPPETS.map((snippet) => (
-                          <button
-                            key={snippet.label}
-                            type="button"
-                            onClick={() => insertSnippet(snippet.body)}
-                            className="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-50 transition-colors"
-                          >
-                            <p className="text-xs font-semibold text-zinc-800">{snippet.label}</p>
-                            <p className="text-[11px] text-zinc-400 truncate mt-0.5">
-                              {formatReplySnippet(snippet.body, activeConversation.lead.name)}
-                            </p>
-                          </button>
-                        ))}
-                      </div>
-                    )}
                   </div>
-                </div>
-
-                {/* Editable area */}
-                <div className="px-4 py-3">
-                  <div
-                    ref={editorRef}
-                    contentEditable
-                    onKeyDown={handleKeyDown}
-                    className={cn(
-                      'min-h-[80px] max-h-[160px] overflow-y-auto scrollbar-hide',
-                      'text-sm text-zinc-800 leading-relaxed',
-                      'break-words [overflow-wrap:anywhere]',
-                      'focus:outline-none',
-                      'empty:before:content-[attr(data-placeholder)] empty:before:text-zinc-400 empty:before:pointer-events-none',
-                    )}
-                    suppressContentEditableWarning
-                    data-placeholder="Write a message… (⌘↵ to send)"
-                  />
-                </div>
-
-                {/* Send row */}
-                <div className="px-4 pb-3 flex items-center justify-between">
-                  <p className="text-[11px] text-zinc-400">⌘↵ to send</p>
-                  <button
-                    onClick={handleSend}
-                    disabled={sending || !activeConversation}
-                    className="inline-flex items-center gap-2 h-8 px-4 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 disabled:opacity-60 transition-colors"
-                  >
-                    {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                    Send
-                  </button>
                 </div>
               </div>
             </>

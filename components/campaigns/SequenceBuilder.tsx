@@ -38,7 +38,7 @@ const STEP_META: Record<
     label: 'Profile View',
     description: 'Visit the lead profile to warm them up and enrich their data',
     icon: Eye,
-    badgeCls: 'bg-sky-50 text-sky-700 ring-sky-200',
+    badgeCls: 'bg-[#F4F4F1] text-[#141413] ring-[#E4E4DF]',
     hasMessage: false,
     defaultDelay: 0,
   },
@@ -46,7 +46,7 @@ const STEP_META: Record<
     label: 'Connection Request',
     description: 'Send a LinkedIn invitation (optional note, max 300 chars)',
     icon: UserPlus,
-    badgeCls: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+    badgeCls: 'bg-[#EFF5FF] text-[#0B5CD5] ring-[#C9DCFD]',
     hasMessage: true,
     maxChars: 300,
     placeholder: "Hi {{first_name}}, I'd love to connect...",
@@ -54,9 +54,9 @@ const STEP_META: Record<
   },
   message: {
     label: 'Message / Follow-up',
-    description: 'Send a direct message after connection is accepted',
+    description: 'Send a direct message after connection is accepted (auto-pauses on reply)',
     icon: MessageSquare,
-    badgeCls: 'bg-violet-50 text-violet-700 ring-violet-200',
+    badgeCls: 'bg-[#ECFDF3] text-[#157F4B] ring-[#ABEFC6]',
     hasMessage: true,
     placeholder: 'Hi {{first_name}}, thanks for connecting!...',
     defaultDelay: 3,
@@ -65,7 +65,7 @@ const STEP_META: Record<
     label: 'Withdraw Pending Invite',
     description: 'Auto-withdraw unanswered invitation after X days to protect account health',
     icon: UserMinus,
-    badgeCls: 'bg-amber-50 text-amber-700 ring-amber-200',
+    badgeCls: 'bg-[#FFFAEB] text-[#B54708] ring-[#FEDF89]',
     hasMessage: false,
     defaultDelay: 14,
   },
@@ -112,9 +112,9 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
   return (
     <div className="space-y-4">
       {/* Presets bar */}
-      <div className="flex items-center gap-2 flex-wrap pb-2 border-b border-zinc-100">
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500">
-          <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+      <div className="flex items-center gap-2 flex-wrap pb-3 border-b border-[#E4E4DF]">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#575752]">
+          <Sparkles className="h-3.5 w-3.5 text-[#0B5CD5]" />
           Presets:
         </span>
         {SEQUENCE_PRESETS.map((preset) => (
@@ -122,7 +122,7 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
             key={preset.name}
             type="button"
             onClick={() => onChange(preset.steps.map((s) => ({ ...s, id: `${s.id}-${Date.now()}` })))}
-            className="px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-100 text-zinc-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
+            className="px-3 py-1 rounded-full text-[12px] font-medium bg-white border border-[#E4E4DF] text-[#141413] hover:border-[#0B5CD5] hover:text-[#0B5CD5] transition-colors cursor-pointer"
             title={preset.description}
           >
             {preset.name}
@@ -130,8 +130,8 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
         ))}
       </div>
 
-      {/* Timeline */}
-      <div className="space-y-3">
+      {/* Connected Node Timeline */}
+      <div className="space-y-2.5">
         {steps.map((step, index) => {
           const meta = STEP_META[step.type];
           const Icon = meta.icon;
@@ -142,10 +142,10 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
             <div key={step.id} className="relative">
               {/* Delay connector between steps */}
               {index > 0 && (
-                <div className="flex items-center gap-2 pl-5 py-1.5">
-                  <div className="w-px h-4 bg-zinc-200" />
-                  <div className="inline-flex items-center gap-1.5 bg-zinc-50 border border-zinc-200 rounded-full px-2.5 py-0.5 text-xs text-zinc-600">
-                    <Clock className="h-3 w-3 text-zinc-400" />
+                <div className="flex items-center gap-2.5 pl-6 py-1.5">
+                  <div className="w-[1.5px] h-5 bg-[#D4D4CE]" />
+                  <div className="inline-flex items-center gap-1.5 bg-white border border-[#E4E4DF] rounded-full px-3 py-1 text-[12px] text-[#575752]">
+                    <Clock className="h-3 w-3 text-[#8C8C85]" />
                     <span>Wait</span>
                     <input
                       type="number"
@@ -157,7 +157,7 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
                           delay_days: Math.max(0, parseInt(e.target.value, 10) || 0),
                         })
                       }
-                      className="w-11 text-center bg-white border border-zinc-200 rounded px-1 py-0 text-xs font-semibold text-zinc-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="w-11 text-center bg-[#F9F9F7] border border-[#E4E4DF] rounded-[5px] px-1 py-0.5 text-[12px] font-semibold text-[#141413] focus:outline-none focus:ring-1 focus:ring-[#0B5CD5]"
                     />
                     <span>{step.delay_days === 1 ? 'day' : 'days'}</span>
                   </div>
@@ -165,32 +165,32 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
               )}
 
               {/* Step Card */}
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 space-y-3">
+              <div className="rounded-[10px] border border-[#E4E4DF] bg-white p-4 space-y-3">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-zinc-100 text-zinc-600 text-xs font-semibold flex items-center justify-center shrink-0">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <span className="w-6 h-6 rounded-full bg-[#141413] text-white text-[11.5px] font-semibold flex items-center justify-center shrink-0">
                       {index + 1}
                     </span>
                     <span
                       className={cn(
-                        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ring-inset',
+                        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] font-medium ring-1 ring-inset',
                         meta.badgeCls
                       )}
                     >
                       <Icon className="h-3.5 w-3.5" />
                       {meta.label}
                     </span>
-                    <span className="text-xs text-zinc-400 hidden sm:inline">
+                    <span className="text-[12px] text-[#8C8C85]">
                       {meta.description}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-0.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => moveStep(index, -1)}
                       disabled={index === 0}
-                      className="p-1 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 rounded disabled:opacity-30"
+                      className="p-1.5 text-[#8C8C85] hover:text-[#141413] hover:bg-[#F4F4F1] rounded-[6px] disabled:opacity-30 cursor-pointer"
                       title="Move up"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
@@ -199,7 +199,7 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
                       type="button"
                       onClick={() => moveStep(index, 1)}
                       disabled={index === steps.length - 1}
-                      className="p-1 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 rounded disabled:opacity-30"
+                      className="p-1.5 text-[#8C8C85] hover:text-[#141413] hover:bg-[#F4F4F1] rounded-[6px] disabled:opacity-30 cursor-pointer"
                       title="Move down"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
@@ -208,7 +208,7 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
                       <button
                         type="button"
                         onClick={() => removeStep(step.id)}
-                        className="p-1 text-zinc-400 hover:text-red-600 hover:bg-red-50 rounded"
+                        className="p-1.5 text-[#8C8C85] hover:text-[#B42318] hover:bg-[#FEF3F2] rounded-[6px] cursor-pointer"
                         title="Remove step"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -218,7 +218,15 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
                 </div>
 
                 {meta.hasMessage && (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
+                    <textarea
+                      value={step.message ?? ''}
+                      onChange={(e) => updateStep(step.id, { message: e.target.value })}
+                      maxLength={meta.maxChars}
+                      rows={step.type === 'connection_request' ? 3 : 4}
+                      placeholder={meta.placeholder}
+                      className="w-full px-3.5 py-2.5 border border-[#E4E4DF] rounded-[8px] text-[13.5px] leading-relaxed text-[#141413] placeholder:text-[#8C8C85] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5] focus:border-transparent bg-[#F9F9F7] focus:bg-white transition-colors resize-none"
+                    />
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {VARIABLES.map((v) => (
@@ -226,26 +234,18 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
                             key={v}
                             type="button"
                             onClick={() => insertVariable(step, v)}
-                            className="px-2 py-0.5 rounded bg-zinc-100 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-mono text-zinc-600 transition-colors"
+                            className="px-2.5 py-1 rounded-[6px] bg-[#F4F4F1] border border-[#E4E4DF] hover:border-[#0B5CD5] hover:bg-[#EFF5FF] hover:text-[#0B5CD5] text-[11.5px] font-mono text-[#575752] transition-colors cursor-pointer"
                           >
-                            {v}
+                            + {v}
                           </button>
                         ))}
                       </div>
                       {meta.maxChars && (
-                        <span className={cn('text-xs tabular-nums', overLimit ? 'text-red-500 font-medium' : 'text-zinc-400')}>
-                          {msgLen}/{meta.maxChars}
+                        <span className={cn('text-[12px] tabular-nums', overLimit ? 'text-[#B42318] font-medium' : 'text-[#8C8C85]')}>
+                          {msgLen} / {meta.maxChars}
                         </span>
                       )}
                     </div>
-                    <textarea
-                      value={step.message ?? ''}
-                      onChange={(e) => updateStep(step.id, { message: e.target.value })}
-                      maxLength={meta.maxChars}
-                      rows={step.type === 'connection_request' ? 2 : 3}
-                      placeholder={meta.placeholder}
-                      className="w-full px-3 py-2 border border-zinc-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white resize-none"
-                    />
                   </div>
                 )}
               </div>
@@ -254,10 +254,10 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
         })}
       </div>
 
-      {/* Add step toolbar */}
-      <div className="pt-2">
-        <p className="text-xs font-medium text-zinc-500 mb-2">Add step to sequence:</p>
-        <div className="flex items-center gap-2 flex-wrap">
+      {/* Add step dock */}
+      <div className="pt-2 border-t border-[#E4E4DF]">
+        <p className="text-[12px] font-medium text-[#575752] mb-2">Add step to sequence:</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {(Object.keys(STEP_META) as SequenceStepType[]).map((type) => {
             const meta = STEP_META[type];
             const Icon = meta.icon;
@@ -267,11 +267,11 @@ export function SequenceBuilder({ steps, onChange }: SequenceBuilderProps) {
                 type="button"
                 onClick={() => addStep(type)}
                 disabled={steps.length >= 12}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-medium text-zinc-700 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 disabled:opacity-40 transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[8px] border border-[#E4E4DF] bg-white text-[12px] font-medium text-[#141413] hover:border-[#0B5CD5] hover:bg-[#EFF5FF] hover:text-[#0B5CD5] disabled:opacity-40 transition-colors cursor-pointer"
               >
-                <Plus className="h-3 w-3" />
-                <Icon className="h-3.5 w-3.5" />
-                {meta.label}
+                <Plus className="h-3 w-3 shrink-0" />
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{meta.label}</span>
               </button>
             );
           })}

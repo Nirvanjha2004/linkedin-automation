@@ -3,9 +3,9 @@ import MessagesInbox from '@/components/messages/MessagesInbox';
 
 export default function MessagesPage() {
   return (
-    <div className="flex flex-col h-screen">
-      <PageHeader title="Messages" subtitle="View and manage lead conversations" />
-      <div className="flex-1 min-h-0 p-6">
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden">
+      <PageHeader title="Messages" subtitle="Synced LinkedIn conversations across connected accounts" />
+      <div className="flex-1 min-h-0 flex flex-col">
         <MessagesInbox />
       </div>
     </div>

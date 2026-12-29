@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, Zap, X } from 'lucide-react';
+import { Loader2, ArrowUpRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface UpgradeModalProps {
@@ -30,42 +30,37 @@ export function UpgradeModal({ open, onClose, reason, estimatedMonthlyCost }: Up
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="relative bg-white rounded-xl border border-zinc-200 shadow-xl p-6 w-full max-w-sm mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/35" onClick={onClose} />
+      <div className="relative bg-white rounded-[12px] border border-[#E4E4DF] shadow-xl p-6 w-full max-w-md">
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 h-7 w-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors"
+          className="absolute top-4 right-4 h-7 w-7 flex items-center justify-center rounded-[6px] text-[#8C8C85] hover:text-[#141413] hover:bg-[#F4F4F1] transition-colors cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
 
-        <div className="flex items-start gap-3 mb-4">
-          <div className="w-9 h-9 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0">
-            <Zap className="h-4 w-4 text-indigo-600" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-zinc-900">Upgrade required</p>
-            <p className="text-sm text-zinc-500 mt-1">{reason}</p>
-          </div>
+        <div className="mb-4 pr-6">
+          <p className="text-[16px] font-semibold text-[#141413]">Upgrade to Pro Plan</p>
+          <p className="text-[13.5px] text-[#575752] mt-1">{reason}</p>
         </div>
 
-        <div className="rounded-lg bg-indigo-50 border border-indigo-100 px-4 py-3 mb-5">
-          <p className="text-sm text-indigo-800">
-            You have reached your free plan limits. Upgrade to continue.{' '}
+        <div className="rounded-[8px] bg-[#EFF5FF] border border-[#C9DCFD] px-4 py-3.5 mb-5">
+          <p className="text-[13.5px] text-[#0B5CD5]">
+            Unlock unlimited campaigns, unlimited leads, and multiple LinkedIn accounts.{' '}
             <span className="font-semibold">
               Estimated charge: ${estimatedMonthlyCost}/month.
             </span>
           </p>
         </div>
 
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-2.5">
           <Button variant="outline" size="sm" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
           <Button size="sm" onClick={handleUpgrade} disabled={loading}>
-            {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Upgrade
+            {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUpRight className="h-3.5 w-3.5" />}
+            Continue to Checkout
           </Button>
         </div>
       </div>

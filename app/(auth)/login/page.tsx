@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Zap, Loader2, Mail, Lock } from 'lucide-react';
+import { Loader2, Mail, Lock } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,26 +31,34 @@ export default function LoginPage() {
   };
 
   const baseInputCls =
-    'w-full pl-9 pr-3 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:border-transparent transition-colors';
+    'w-full pl-9 pr-3.5 h-10 border rounded-[8px] text-[13.5px] bg-white text-[#141413] placeholder:text-[#8C8C85] focus:outline-none focus:ring-2 focus:border-transparent transition-colors';
   const inputCls = authError
-    ? `${baseInputCls} border-red-300 focus:ring-red-400`
-    : `${baseInputCls} border-zinc-200 focus:ring-indigo-500`;
+    ? `${baseInputCls} border-[#FECDCA] focus:ring-[#B42318]`
+    : `${baseInputCls} border-[#E4E4DF] focus:ring-[#0B5CD5]`;
 
   return (
-    <div className="bg-white rounded-xl border border-zinc-200 shadow-sm w-full max-w-[400px] p-8">
-      <div className="flex flex-col items-center mb-7">
-        <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center mb-4">
-          <Zap className="h-5 w-5 text-white" />
+    <div className="w-full max-w-[400px]">
+      <div className="lg:hidden flex items-center gap-2.5 mb-8">
+        <div className="w-7 h-7 bg-[#141413] rounded-[7px] flex items-center justify-center">
+          <span className="text-[11px] font-bold text-white">OQ</span>
         </div>
-        <h1 className="text-xl font-semibold text-zinc-900">Welcome back</h1>
-        <p className="text-sm text-zinc-500 mt-1">Sign in to your account</p>
+        <span className="text-[15px] font-semibold text-[#141413]">OutreachIQ</span>
+      </div>
+
+      <div className="mb-7">
+        <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-[#141413]">
+          Sign in to OutreachIQ
+        </h1>
+        <p className="text-[13.5px] text-[#787872] mt-1">
+          Enter your credentials to access your campaigns and inbox.
+        </p>
       </div>
 
       <form onSubmit={handleLogin} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-zinc-700 mb-1.5">Email</label>
+          <label className="block text-[13px] font-medium text-[#141413] mb-1.5">Email</label>
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8C8C85] pointer-events-none" />
             <input
               type="email"
               value={email}
@@ -64,16 +72,16 @@ export default function LoginPage() {
 
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="block text-sm font-medium text-zinc-700">Password</label>
+            <label className="block text-[13px] font-medium text-[#141413]">Password</label>
             <Link
               href="/forgot-password"
-              className="text-xs text-zinc-400 hover:text-indigo-600 transition-colors"
+              className="text-[12px] text-[#787872] hover:text-[#0B5CD5] transition-colors"
             >
               Forgot password?
             </Link>
           </div>
           <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8C8C85] pointer-events-none" />
             <input
               type="password"
               value={password}
@@ -86,13 +94,15 @@ export default function LoginPage() {
         </div>
 
         {authError && (
-          <p className="text-xs text-red-500 -mt-1">{authError}</p>
+          <div className="rounded-[8px] bg-[#FEF3F2] border border-[#FECDCA] px-3 py-2 text-[12.5px] text-[#B42318]">
+            {authError}
+          </div>
         )}
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full flex items-center justify-center gap-2 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-60 transition-colors mt-2"
+          className="w-full h-10 flex items-center justify-center gap-2 bg-[#0B5CD5] text-white rounded-[8px] text-[13.5px] font-medium hover:bg-[#094BB0] disabled:opacity-60 transition-colors mt-2 cursor-pointer"
         >
           {loading ? (
             <>
@@ -105,9 +115,9 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <p className="text-center mt-6 text-sm text-zinc-500">
-        No account?{' '}
-        <Link href="/register" className="text-indigo-600 font-medium hover:underline">
+      <p className="mt-6 pt-6 border-t border-[#EFEFEA] text-center text-[13.5px] text-[#787872]">
+        No account yet?{' '}
+        <Link href="/register" className="text-[#0B5CD5] font-medium hover:underline">
           Create one
         </Link>
       </p>

@@ -23,8 +23,9 @@ const DEFAULT_SCHEDULE = {
   timezone: 'UTC',
 };
 
-const inputCls = 'w-full px-3 py-2.5 border border-zinc-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white';
-const labelCls = 'block text-sm font-medium text-zinc-700 mb-1.5';
+const inputCls =
+  'w-full px-3.5 h-10 border border-[#E4E4DF] rounded-[8px] text-[13.5px] text-[#141413] placeholder:text-[#8C8C85] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5] focus:border-transparent bg-white';
+const labelCls = 'block text-[13px] font-medium text-[#141413] mb-1.5';
 
 export default function CampaignForm({ campaign, onSuccess }: CampaignFormProps) {
   const router = useRouter();
@@ -98,7 +99,7 @@ export default function CampaignForm({ campaign, onSuccess }: CampaignFormProps)
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit}>
       {upgradeModal && (
         <UpgradeModal
           open
@@ -107,115 +108,216 @@ export default function CampaignForm({ campaign, onSuccess }: CampaignFormProps)
           estimatedMonthlyCost={upgradeModal.cost}
         />
       )}
-      {/* Campaign Details */}
-      <SectionCard title="Campaign Details">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="md:col-span-2">
-            <label className={labelCls}>Campaign Name <span className="text-red-500">*</span></label>
-            <input type="text" value={name} onChange={e => setName(e.target.value)} required className={inputCls} placeholder="e.g. SaaS Founders Outreach Q1" />
-          </div>
-          <div className="md:col-span-2">
-            <label className={labelCls}>Description</label>
-            <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} className={`${inputCls} resize-none`} placeholder="Optional campaign notes..." />
-          </div>
-          <div>
-            <label className={labelCls}>LinkedIn Account <span className="text-red-500">*</span></label>
-            <div className="relative">
-              <select value={linkedinAccountId} onChange={e => setLinkedinAccountId(e.target.value)} required className={`${inputCls} appearance-none pr-8`}>
-                <option value="">Select account...</option>
-                {accounts.map(acc => <option key={acc.id} value={acc.id}>{acc.name}{!acc.is_active && ' (Inactive)'}</option>)}
-              </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
-            </div>
-            {!accounts.length && (
-              <p className="text-xs text-amber-600 mt-1">No accounts connected. <a href="/dashboard/accounts" className="underline">Connect one first.</a></p>
-            )}
-          </div>
-          <div>
-            <label className={labelCls}>Priority <span className="text-xs text-zinc-400 font-normal">(higher = runs first)</span></label>
-            <input type="number" value={priority} onChange={e => setPriority(parseInt(e.target.value))} min={1} max={10} className={inputCls} />
-          </div>
-          <div>
-            <label className={labelCls}>Daily Action Limit</label>
-            <input type="number" value={dailyLimit} onChange={e => setDailyLimit(parseInt(e.target.value))} min={1} max={100} className={inputCls} />
-          </div>
-        </div>
-      </SectionCard>
 
-      {/* Schedule */}
-      <SectionCard title="Operational Schedule">
-        <div className="space-y-5">
-          <div>
-            <label className={labelCls}>Timezone</label>
-            <div className="relative max-w-xs">
-              <select value={schedule.timezone} onChange={e => setSchedule({ ...schedule, timezone: e.target.value })} className={`${inputCls} appearance-none pr-8`}>
-                {TIMEZONES.map(tz => <option key={tz} value={tz}>{tz}</option>)}
-              </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
-            </div>
-          </div>
+      {/* Full-Width 2-Column Split: Left = Details & Operational Schedule | Right = Visual Sequence Canvas */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* Left Column (5 cols) */}
+        <div className="xl:col-span-5 space-y-5">
+          <SectionCard title="Campaign Details" description="Core identity, sender account, and daily pacing cap">
+            <div className="space-y-4">
+              <div>
+                <label className={labelCls}>Campaign Name <span className="text-[#B42318]">*</span></label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  required
+                  className={inputCls}
+                  placeholder="e.g. SaaS Founders Outreach Q2"
+                />
+              </div>
 
-          <div>
-            <label className={labelCls}><Calendar className="inline h-3.5 w-3.5 mr-1" />Active Days</label>
-            <div className="flex gap-1.5 flex-wrap">
-              {DAY_NAMES.map((day, idx) => (
-                <button key={idx} type="button" onClick={() => toggleDay(idx)}
-                  className={cn('px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
-                    schedule.days_of_week.includes(idx) ? 'bg-indigo-600 text-white' : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200'
-                  )}>
-                  {day.slice(0, 3)}
-                </button>
-              ))}
-            </div>
-          </div>
+              <div>
+                <label className={labelCls}>Description</label>
+                <textarea
+                  value={description}
+                  onChange={e => setDescription(e.target.value)}
+                  rows={2}
+                  className="w-full px-3.5 py-2.5 border border-[#E4E4DF] rounded-[8px] text-[13.5px] text-[#141413] placeholder:text-[#8C8C85] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5] focus:border-transparent bg-white resize-none"
+                  placeholder="Optional campaign notes..."
+                />
+              </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className={`${labelCls} mb-0`}><Clock className="inline h-3.5 w-3.5 mr-1" />Time Windows</label>
-              <button type="button" onClick={() => setSchedule({ ...schedule, time_windows: [...schedule.time_windows, { start_time: '09:00', end_time: '17:00' }] })}
-                className="text-xs text-indigo-600 hover:underline flex items-center gap-1">
-                <Plus className="h-3 w-3" /> Add window
-              </button>
-            </div>
-            <div className="space-y-2">
-              {schedule.time_windows.map((window: TimeWindow, idx: number) => (
-                <div key={idx} className="flex items-center gap-2">
-                  <span className="text-xs text-zinc-500 w-10">From</span>
-                  <input type="time" value={window.start_time} onChange={e => updateTimeWindow(idx, 'start_time', e.target.value)} className="px-3 py-2 border border-zinc-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                  <span className="text-xs text-zinc-500">to</span>
-                  <input type="time" value={window.end_time} onChange={e => updateTimeWindow(idx, 'end_time', e.target.value)} className="px-3 py-2 border border-zinc-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                  {schedule.time_windows.length > 1 && (
-                    <button type="button" onClick={() => setSchedule({ ...schedule, time_windows: schedule.time_windows.filter((_: TimeWindow, i: number) => i !== idx) })}
-                      className="p-1.5 text-zinc-400 hover:text-red-500 transition-colors">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+              <div>
+                <label className={labelCls}>LinkedIn Account <span className="text-[#B42318]">*</span></label>
+                <div className="relative">
+                  <select
+                    value={linkedinAccountId}
+                    onChange={e => setLinkedinAccountId(e.target.value)}
+                    required
+                    className={`${inputCls} appearance-none pr-9`}
+                  >
+                    <option value="">Select account...</option>
+                    {accounts.map(acc => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}{!acc.is_active && ' (Inactive)'}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8C8C85] pointer-events-none" />
                 </div>
-              ))}
+                {!accounts.length && (
+                  <p className="text-[12px] text-[#B54708] mt-1.5">
+                    No accounts connected. <a href="/dashboard/accounts" className="underline font-medium">Connect one first.</a>
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3.5">
+                <div>
+                  <label className={labelCls}>
+                    Priority <span className="text-[11.5px] text-[#8C8C85] font-normal">(1–10)</span>
+                  </label>
+                  <input
+                    type="number"
+                    value={priority}
+                    onChange={e => setPriority(parseInt(e.target.value))}
+                    min={1}
+                    max={10}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Daily Action Limit</label>
+                  <input
+                    type="number"
+                    value={dailyLimit}
+                    onChange={e => setDailyLimit(parseInt(e.target.value))}
+                    min={1}
+                    max={100}
+                    className={inputCls}
+                  />
+                </div>
+              </div>
             </div>
-            <p className="text-xs text-zinc-400 mt-2 flex items-center gap-1">
-              <Info className="h-3 w-3" /> Actions only run within these windows
-            </p>
+          </SectionCard>
+
+          <SectionCard title="Operational Schedule" description="Restrict automated actions to realistic working hours">
+            <div className="space-y-4">
+              <div>
+                <label className={labelCls}>Timezone</label>
+                <div className="relative">
+                  <select
+                    value={schedule.timezone}
+                    onChange={e => setSchedule({ ...schedule, timezone: e.target.value })}
+                    className={`${inputCls} appearance-none pr-9`}
+                  >
+                    {TIMEZONES.map(tz => <option key={tz} value={tz}>{tz}</option>)}
+                  </select>
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8C8C85] pointer-events-none" />
+                </div>
+              </div>
+
+              <div>
+                <label className={labelCls}>
+                  <Calendar className="inline h-3.5 w-3.5 mr-1.5 text-[#787872]" />
+                  Active Days
+                </label>
+                <div className="grid grid-cols-7 gap-1.5">
+                  {DAY_NAMES.map((day, idx) => {
+                    const selected = schedule.days_of_week.includes(idx);
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => toggleDay(idx)}
+                        className={cn(
+                          'h-9 rounded-[7px] text-[12.5px] font-medium transition-colors cursor-pointer border',
+                          selected
+                            ? 'bg-[#141413] border-[#141413] text-white'
+                            : 'bg-[#F9F9F7] border-[#E4E4DF] text-[#787872] hover:bg-[#EFEFEA]'
+                        )}
+                      >
+                        {day.slice(0, 3)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className={`${labelCls} mb-0`}>
+                    <Clock className="inline h-3.5 w-3.5 mr-1.5 text-[#787872]" />
+                    Time Windows
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setSchedule({ ...schedule, time_windows: [...schedule.time_windows, { start_time: '09:00', end_time: '17:00' }] })}
+                    className="text-[12.5px] text-[#0B5CD5] font-medium hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" /> Add window
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {schedule.time_windows.map((window: TimeWindow, idx: number) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <input
+                        type="time"
+                        value={window.start_time}
+                        onChange={e => updateTimeWindow(idx, 'start_time', e.target.value)}
+                        className="flex-1 h-9 px-3 border border-[#E4E4DF] rounded-[7px] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5]"
+                      />
+                      <span className="text-[12px] text-[#8C8C85]">to</span>
+                      <input
+                        type="time"
+                        value={window.end_time}
+                        onChange={e => updateTimeWindow(idx, 'end_time', e.target.value)}
+                        className="flex-1 h-9 px-3 border border-[#E4E4DF] rounded-[7px] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5]"
+                      />
+                      {schedule.time_windows.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setSchedule({ ...schedule, time_windows: schedule.time_windows.filter((_: TimeWindow, i: number) => i !== idx) })}
+                          className="p-1.5 text-[#8C8C85] hover:text-[#B42318] transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[12px] text-[#8C8C85] mt-2 flex items-center gap-1.5">
+                  <Info className="h-3.5 w-3.5 shrink-0" /> Actions execute strictly inside these windows.
+                </p>
+              </div>
+            </div>
+          </SectionCard>
+
+          <div className="flex items-center justify-end gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="h-10 px-4 border border-[#E4E4DF] bg-white rounded-[8px] text-[13.5px] font-medium text-[#141413] hover:bg-[#F9F9F7] transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex items-center gap-2 h-10 px-5 bg-[#0B5CD5] text-white rounded-[8px] text-[13.5px] font-medium hover:bg-[#094BB0] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              {loading ? (
+                <><Loader2 className="h-4 w-4 animate-spin" />{isEditing ? 'Saving...' : 'Creating...'}</>
+              ) : isEditing ? (
+                'Save Changes'
+              ) : (
+                'Create Campaign'
+              )}
+            </button>
           </div>
         </div>
-      </SectionCard>
 
-      {/* Visual Multi-Step Sequence Builder */}
-      <SectionCard
-        title="Outreach Sequence"
-        description="Build your multi-step LinkedIn sequence with custom delays and personalization"
-      >
-        <SequenceBuilder steps={steps} onChange={setSteps} />
-      </SectionCard>
-
-      {/* Actions */}
-      <div className="flex items-center justify-end gap-3">
-        <button type="button" onClick={() => router.back()} className="px-4 py-2.5 border border-zinc-200 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-50 transition-colors">
-          Cancel
-        </button>
-        <button type="submit" disabled={loading} className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors">
-          {loading ? <><Loader2 className="h-4 w-4 animate-spin" />{isEditing ? 'Saving...' : 'Creating...'}</> : isEditing ? 'Save Changes' : 'Create Campaign'}
-        </button>
+        {/* Right Column (7 cols): Visual Sequence Canvas */}
+        <div className="xl:col-span-7">
+          <SectionCard
+            title="Outreach Sequence"
+            description="Build your multi-step LinkedIn sequence with delays and dynamic placeholders"
+            className="bg-[#F9F9F7]"
+          >
+            <SequenceBuilder steps={steps} onChange={setSteps} />
+          </SectionCard>
+        </div>
       </div>
     </form>
   );

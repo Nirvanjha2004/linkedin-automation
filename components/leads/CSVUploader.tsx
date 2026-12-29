@@ -66,71 +66,84 @@ export default function CSVUploader({ campaignId, onSuccess }: CSVUploaderProps)
           estimatedMonthlyCost={upgradeModal.cost}
         />
       )}
-      {/* Info */}
-      <div className="bg-indigo-50 rounded-lg p-3 mb-4 text-xs">
-        <p className="font-medium text-indigo-700 mb-0.5">Required column: <code className="bg-white px-1 rounded">linkedin_url</code></p>
-        <p className="text-indigo-500">Optional: first_name, last_name, company, title, email, phone</p>
+
+      <div className="bg-[#EFF5FF] border border-[#C9DCFD] rounded-[8px] px-4 py-3 mb-4 text-[12.5px]">
+        <p className="font-medium text-[#0B5CD5] mb-0.5">
+          Required column: <code className="bg-white px-1.5 py-0.5 rounded border border-[#C9DCFD] font-mono">linkedin_url</code>
+        </p>
+        <p className="text-[#575752]">Optional columns: first_name, last_name, company, title, email, phone</p>
       </div>
 
-      {/* Drop zone */}
       <div
         onDrop={handleDrop}
         onDragOver={e => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onClick={() => document.getElementById('csv-input')?.click()}
-        className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver ? 'border-indigo-400 bg-indigo-50' : 'border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50'}`}
+        className={`border-2 border-dashed rounded-[10px] p-8 text-center cursor-pointer transition-colors ${
+          dragOver ? 'border-[#0B5CD5] bg-[#EFF5FF]' : 'border-[#D4D4CE] bg-[#F9F9F7] hover:border-[#8C8C85]'
+        }`}
       >
         <input id="csv-input" type="file" accept=".csv" onChange={handleFileChange} className="hidden" />
         {file ? (
           <div className="flex items-center justify-center gap-3">
-            <FileText className="h-7 w-7 text-indigo-600" />
+            <FileText className="h-7 w-7 text-[#0B5CD5]" />
             <div className="text-left">
-              <p className="text-sm font-medium text-zinc-900">{file.name}</p>
-              <p className="text-xs text-zinc-400">{(file.size / 1024).toFixed(1)} KB</p>
+              <p className="text-[14px] font-medium text-[#141413]">{file.name}</p>
+              <p className="text-[12px] text-[#8C8C85]">{(file.size / 1024).toFixed(1)} KB</p>
             </div>
-            <button onClick={e => { e.stopPropagation(); setFile(null); setResult(null); }} className="ml-2 p-1.5 hover:bg-zinc-100 rounded-lg transition-colors">
-              <X className="h-4 w-4 text-zinc-400" />
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); setFile(null); setResult(null); }}
+              className="ml-2 p-1.5 hover:bg-white rounded-[6px] transition-colors cursor-pointer"
+            >
+              <X className="h-4 w-4 text-[#8C8C85]" />
             </button>
           </div>
         ) : (
           <div>
-            <Upload className="h-7 w-7 text-zinc-300 mx-auto mb-2" />
-            <p className="text-sm text-zinc-500">Drop your CSV here or <span className="text-indigo-600">browse</span></p>
-            <p className="text-xs text-zinc-400 mt-1">Supports .csv files</p>
+            <Upload className="h-6 w-6 text-[#8C8C85] mx-auto mb-2" />
+            <p className="text-[13.5px] text-[#575752]">
+              Drop your CSV here or <span className="text-[#0B5CD5] font-medium">browse</span>
+            </p>
+            <p className="text-[12px] text-[#8C8C85] mt-1">Supports .csv files</p>
           </div>
         )}
       </div>
 
       {file && !result && (
-        <button onClick={handleUpload} disabled={uploading} className="mt-4 w-full flex items-center justify-center gap-2 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors">
+        <button
+          onClick={handleUpload}
+          disabled={uploading}
+          className="mt-4 w-full h-10 flex items-center justify-center gap-2 bg-[#0B5CD5] text-white rounded-[8px] text-[13.5px] font-medium hover:bg-[#094BB0] disabled:opacity-50 transition-colors cursor-pointer"
+        >
           {uploading ? <><Loader2 className="h-4 w-4 animate-spin" /> Importing...</> : <><Upload className="h-4 w-4" /> Import Leads</>}
         </button>
       )}
 
       {result && (
-        <div className="mt-4 bg-emerald-50 rounded-lg p-4">
+        <div className="mt-4 bg-[#ECFDF3] border border-[#ABEFC6] rounded-[8px] p-4">
           <div className="flex items-center gap-2 mb-3">
-            <CheckCircle className="h-4 w-4 text-emerald-600" />
-            <span className="text-sm font-semibold text-emerald-800">Import Complete</span>
+            <CheckCircle className="h-4 w-4 text-[#157F4B]" />
+            <span className="text-[13.5px] font-semibold text-[#157F4B]">Import Complete</span>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="bg-white rounded-lg p-3 text-center border border-emerald-100">
-              <p className="text-2xl font-semibold text-emerald-600 tabular-nums">{result.inserted}</p>
-              <p className="text-xs text-zinc-500 mt-0.5">Imported</p>
+            <div className="bg-white rounded-[8px] p-3 text-center border border-[#ABEFC6]">
+              <p className="text-[24px] font-semibold text-[#157F4B] tabular-nums">{result.inserted}</p>
+              <p className="text-[12px] text-[#575752] mt-0.5">Imported</p>
             </div>
-            <div className="bg-white rounded-lg p-3 text-center border border-zinc-100">
-              <p className="text-2xl font-semibold text-zinc-400 tabular-nums">{result.duplicates}</p>
-              <p className="text-xs text-zinc-500 mt-0.5">Duplicates</p>
+            <div className="bg-white rounded-[8px] p-3 text-center border border-[#E4E4DF]">
+              <p className="text-[24px] font-semibold text-[#575752] tabular-nums">{result.duplicates}</p>
+              <p className="text-[12px] text-[#8C8C85] mt-0.5">Duplicates</p>
             </div>
           </div>
           {result.blacklisted ? (
-            <div className="flex items-center gap-1.5 mt-2 text-xs text-amber-700">
+            <div className="flex items-center gap-1.5 mt-2.5 text-[12px] text-[#B54708]">
               <AlertCircle className="h-3.5 w-3.5" />
               {result.blacklisted} leads skipped (matched Do-Not-Contact blacklist)
             </div>
           ) : null}
           {result.invalid > 0 && (
-            <div className="flex items-center gap-1.5 mt-2 text-xs text-amber-600">
+            <div className="flex items-center gap-1.5 mt-2 text-[12px] text-[#B54708]">
               <AlertCircle className="h-3.5 w-3.5" />
               {result.invalid} rows skipped (no valid LinkedIn URL)
             </div>

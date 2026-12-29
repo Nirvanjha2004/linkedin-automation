@@ -5,17 +5,16 @@ import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
 import {
   User, CreditCard, Plug, Shield, Loader2,
-  AlertTriangle, ChevronRight, Zap, AlertCircle,
+  AlertTriangle, AlertCircle,
   Plus, Trash2, Send, Copy, Check,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { UpgradeModal } from '@/components/billing/UpgradeModal';
 import { WEBHOOK_EVENTS, type WebhookEventType } from '@/lib/webhooks/dispatcher';
 import type { BillingStatus } from '@/types';
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 type Section = 'profile' | 'billing' | 'integrations' | 'security';
 
@@ -25,46 +24,43 @@ interface UserData {
   last_sign_in_at?: string;
 }
 
-// ─── Input ────────────────────────────────────────────────────────────────────
-
 function Field({
   label, hint, children,
 }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-zinc-700">{label}</label>
+      <label className="block text-[13px] font-medium text-[#141413]">{label}</label>
       {children}
-      {hint && <p className="text-xs text-zinc-400">{hint}</p>}
+      {hint && <p className="text-[12px] text-[#8C8C85]">{hint}</p>}
     </div>
   );
 }
 
 const inputCls =
-  'w-full px-3 py-2.5 border border-zinc-200 rounded-lg text-sm bg-white text-zinc-900 ' +
-  'placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-shadow';
+  'w-full px-3.5 h-10 border border-[#E4E4DF] rounded-[8px] text-[13.5px] bg-white text-[#141413] ' +
+  'placeholder:text-[#8C8C85] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5] focus:border-transparent transition-shadow';
 
 const disabledInputCls =
-  'w-full px-3 py-2.5 border border-zinc-100 rounded-lg text-sm bg-zinc-50 text-zinc-400 cursor-not-allowed';
-
-// ─── Section card ─────────────────────────────────────────────────────────────
+  'w-full px-3.5 h-10 border border-[#E4E4DF] rounded-[8px] text-[13.5px] bg-[#F9F9F7] text-[#8C8C85] cursor-not-allowed';
 
 function SettingsSection({
-  title, description, children, footer,
+  title, description, children, footer, className,
 }: {
   title: string;
   description?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
-      <div className="px-6 py-5 border-b border-zinc-100">
-        <p className="text-base font-semibold text-zinc-900">{title}</p>
-        {description && <p className="text-sm text-zinc-500 mt-0.5">{description}</p>}
+    <div className={cn('bg-white rounded-[10px] border border-[#E4E4DF] overflow-hidden flex flex-col', className)}>
+      <div className="px-6 py-4 border-b border-[#E4E4DF]">
+        <p className="text-[15px] font-semibold text-[#141413]">{title}</p>
+        {description && <p className="text-[12.5px] text-[#8C8C85] mt-0.5">{description}</p>}
       </div>
-      <div className="px-6 py-5 space-y-5">{children}</div>
+      <div className="px-6 py-5 space-y-4 flex-1">{children}</div>
       {footer && (
-        <div className="px-6 py-4 bg-zinc-50/60 border-t border-zinc-100 flex items-center justify-end gap-3">
+        <div className="px-6 py-3.5 bg-[#F9F9F7] border-t border-[#E4E4DF] flex items-center justify-end gap-2.5">
           {footer}
         </div>
       )}
@@ -72,23 +68,19 @@ function SettingsSection({
   );
 }
 
-// ─── Danger zone card ─────────────────────────────────────────────────────────
-
 function DangerSection({
   title, description, action,
 }: { title: string; description: string; action: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-6 py-4">
       <div>
-        <p className="text-sm font-medium text-zinc-900">{title}</p>
-        <p className="text-xs text-zinc-500 mt-0.5">{description}</p>
+        <p className="text-[13.5px] font-medium text-[#141413]">{title}</p>
+        <p className="text-[12px] text-[#8C8C85] mt-0.5">{description}</p>
       </div>
       <div className="shrink-0">{action}</div>
     </div>
   );
 }
-
-// ─── Confirm modal ────────────────────────────────────────────────────────────
 
 function ConfirmModal({
   open, title, description, confirmLabel, onConfirm, onCancel, destructive,
@@ -103,16 +95,16 @@ function ConfirmModal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px]" onClick={onCancel} />
-      <div className="relative bg-white rounded-xl border border-zinc-200 shadow-xl p-6 w-full max-w-sm mx-4">
-        <div className="flex items-start gap-3 mb-4">
-          <div className="w-9 h-9 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
-            <AlertTriangle className="h-4 w-4 text-red-500" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/35" onClick={onCancel} />
+      <div className="relative bg-white rounded-[12px] border border-[#E4E4DF] shadow-xl p-6 w-full max-w-sm">
+        <div className="flex items-start gap-3 mb-5">
+          <div className="w-9 h-9 rounded-[8px] bg-[#FEF3F2] border border-[#FECDCA] flex items-center justify-center shrink-0">
+            <AlertTriangle className="h-4 w-4 text-[#B42318]" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-zinc-900">{title}</p>
-            <p className="text-sm text-zinc-500 mt-1">{description}</p>
+            <p className="text-[15px] font-semibold text-[#141413]">{title}</p>
+            <p className="text-[13px] text-[#575752] mt-1">{description}</p>
           </div>
         </div>
         <div className="flex items-center justify-end gap-2">
@@ -130,16 +122,12 @@ function ConfirmModal({
   );
 }
 
-// ─── Nav items ────────────────────────────────────────────────────────────────
-
 const NAV: { id: Section; label: string; icon: React.ElementType }[] = [
-  { id: 'profile',      label: 'Profile',        icon: User      },
-  { id: 'billing',      label: 'Billing',         icon: CreditCard },
-  { id: 'integrations', label: 'Integrations',    icon: Plug      },
-  { id: 'security',     label: 'Security',        icon: Shield    },
+  { id: 'profile',      label: 'Profile & Safety', icon: User       },
+  { id: 'billing',      label: 'Billing & Plan',   icon: CreditCard },
+  { id: 'integrations', label: 'Webhooks & Apps',  icon: Plug       },
+  { id: 'security',     label: 'Security',         icon: Shield     },
 ];
-
-// ─── Sections ─────────────────────────────────────────────────────────────────
 
 function ProfileSection({ user }: { user: UserData | null }) {
   const [fullName, setFullName] = useState(user?.user_metadata?.full_name || '');
@@ -159,23 +147,23 @@ function ProfileSection({ user }: { user: UserData | null }) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
       <SettingsSection
-        title="Personal information"
-        description="Update your name and email address"
+        title="Personal Information"
+        description="Update your display name across OutreachIQ"
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setFullName(user?.user_metadata?.full_name || '')}>
-              Cancel
+              Reset
             </Button>
             <Button size="sm" onClick={save} disabled={saving}>
               {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Save changes
+              Save Changes
             </Button>
           </>
         }
       >
-        <Field label="Full name" hint="This is your display name across the app">
+        <Field label="Full name" hint="Shown across your workspace and sender logs">
           <input
             type="text"
             value={fullName}
@@ -184,7 +172,7 @@ function ProfileSection({ user }: { user: UserData | null }) {
             placeholder="Your name"
           />
         </Field>
-        <Field label="Email address" hint="Email cannot be changed here — contact support">
+        <Field label="Email address" hint="Managed via Supabase Authentication">
           <input
             type="email"
             value={user?.email || ''}
@@ -195,19 +183,20 @@ function ProfileSection({ user }: { user: UserData | null }) {
       </SettingsSection>
 
       <SettingsSection
-        title="LinkedIn safety limits"
-        description="These limits are enforced automatically to protect your LinkedIn account"
+        title="LinkedIn Safety Limits"
+        description="Automatically enforced by the background worker to protect accounts"
       >
-        <div className="divide-y divide-zinc-50">
+        <div className="divide-y divide-[#EFEFEA]">
           {[
-            ['Daily invite warm-up cap',    '15 → 50 / day'],
-            ['Rolling weekly invite cap',   '150 / week'],
-            ['Min delay between actions',   '30–90 seconds'],
-            ['Connection note max length',  '300 characters'],
+            ['Daily invite warm-up cap',   '15 → 50 / day'],
+            ['Rolling weekly invite cap',  '150 / week'],
+            ['Randomized action delay',    '30–90 seconds'],
+            ['Connection note max length', '300 characters'],
+            ['Reply auto-pause guard',     'Enabled'],
           ].map(([label, value]) => (
             <div key={label} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
-              <span className="text-sm text-zinc-600">{label}</span>
-              <span className="text-sm font-semibold text-zinc-900 tabular-nums">{value}</span>
+              <span className="text-[13.5px] text-[#575752]">{label}</span>
+              <span className="text-[13.5px] font-semibold text-[#141413] tabular-nums">{value}</span>
             </div>
           ))}
         </div>
@@ -242,19 +231,15 @@ function BillingSection() {
 
   const planBadge = () => {
     if (!status) return null;
-    if (status.subscription_status === 'past_due') {
-      return <Badge variant="warning">Past due</Badge>;
-    }
-    if (status.plan === 'paid') {
-      return <Badge variant="success">Paid</Badge>;
-    }
-    return <Badge variant="secondary">Free</Badge>;
+    if (status.subscription_status === 'past_due') return <Badge variant="warning">Past due</Badge>;
+    if (status.plan === 'paid') return <Badge variant="success">Paid Plan</Badge>;
+    return <Badge variant="secondary">Free Plan</Badge>;
   };
 
   if (loadingStatus) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-5 w-5 animate-spin text-[#0B5CD5]" />
       </div>
     );
   }
@@ -263,14 +248,13 @@ function BillingSection() {
   const isPastDue = status?.subscription_status === 'past_due';
 
   return (
-    <div className="space-y-5">
-      {/* Grace period warning */}
+    <div className="space-y-6">
       {isPastDue && (
-        <div className="flex items-start gap-3 p-4 rounded-lg bg-amber-50 border border-amber-200">
-          <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+        <div className="flex items-start gap-3 p-4 rounded-[10px] bg-[#FFFAEB] border border-[#FEDF89]">
+          <AlertCircle className="h-4 w-4 text-[#B54708] mt-0.5 shrink-0" />
           <div>
-            <p className="text-sm font-medium text-amber-800">Payment past due</p>
-            <p className="text-xs text-amber-700 mt-0.5">
+            <p className="text-[13.5px] font-semibold text-[#B54708]">Payment past due</p>
+            <p className="text-[12.5px] text-[#B54708]/90 mt-0.5">
               Your payment failed. You have a 3-day grace period before access is restricted.
               {status?.grace_period_ends_at && (
                 <> Grace period ends {new Date(status.grace_period_ends_at).toLocaleDateString()}.</>
@@ -280,76 +264,77 @@ function BillingSection() {
         </div>
       )}
 
-      <SettingsSection
-        title="Current plan"
-        description={isPaid ? 'You are on the paid plan' : 'You are on the free plan'}
-      >
-        <div className="flex items-center justify-between p-4 rounded-lg bg-indigo-50 border border-indigo-100">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-indigo-100 flex items-center justify-center">
-              <Zap className="h-4 w-4 text-indigo-600" />
-            </div>
-            <div className="flex items-center gap-2">
-              <p className="text-sm font-semibold text-indigo-900">
-                {isPaid ? 'Paid plan' : 'Free plan'}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
+        <SettingsSection
+          title="Current Subscription"
+          description={isPaid ? 'Unlimited campaigns & leads enabled' : '1 campaign, 50 leads, and 1 LinkedIn account included'}
+        >
+          <div className="flex items-center justify-between p-4 rounded-[8px] bg-[#F9F9F7] border border-[#E4E4DF]">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <p className="text-[15px] font-semibold text-[#141413]">
+                  {isPaid ? 'OutreachIQ Pro' : 'OutreachIQ Free'}
+                </p>
+                {planBadge()}
+              </div>
+              <p className="text-[12.5px] text-[#8C8C85]">
+                {isPaid ? '$10 / additional connected LinkedIn account' : 'Upgrade to add more LinkedIn accounts'}
               </p>
-              {planBadge()}
             </div>
+            {isPaid ? (
+              <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
+                {portalLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Manage Billing
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => setUpgradeOpen(true)}>
+                Upgrade
+              </Button>
+            )}
           </div>
-          {isPaid ? (
-            <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
-              {portalLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Manage billing
-            </Button>
-          ) : (
-            <Button size="sm" onClick={() => setUpgradeOpen(true)}>
-              Upgrade
-            </Button>
-          )}
-        </div>
 
-        {/* Usage stats */}
-        <div className="space-y-3 pt-1">
-          <p className="text-xs font-medium text-zinc-500 uppercase tracking-wide">Account usage this cycle</p>
-          <div className="divide-y divide-zinc-50">
-            <div className="flex items-center justify-between py-2.5 first:pt-0">
-              <span className="text-sm text-zinc-600">Connected accounts</span>
-              <span className="text-sm font-semibold text-zinc-900 tabular-nums">
+          <div className="flex items-start gap-2.5 p-3.5 rounded-[8px] bg-[#F9F9F7] border border-[#E4E4DF]">
+            <CreditCard className="h-4 w-4 text-[#8C8C85] mt-0.5 shrink-0" />
+            <p className="text-[12px] text-[#575752] leading-relaxed">
+              Billing is calculated from the peak number of connected LinkedIn accounts during the billing cycle.
+            </p>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Cycle Usage Ledger"
+          description="Real-time seat and invoice meter for the current period"
+        >
+          <div className="divide-y divide-[#EFEFEA]">
+            <div className="flex items-center justify-between py-3 first:pt-0">
+              <span className="text-[13.5px] text-[#575752]">Connected accounts</span>
+              <span className="text-[14px] font-semibold text-[#141413] tabular-nums">
                 {status?.current_accounts ?? 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-2.5">
-              <span className="text-sm text-zinc-600">Peak accounts this cycle</span>
-              <span className="text-sm font-semibold text-zinc-900 tabular-nums">
+            <div className="flex items-center justify-between py-3">
+              <span className="text-[13.5px] text-[#575752]">Peak accounts this cycle</span>
+              <span className="text-[14px] font-semibold text-[#141413] tabular-nums">
                 {status?.peak_accounts ?? 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-2.5">
-              <span className="text-sm text-zinc-600">Estimated next invoice</span>
-              <span className="text-sm font-semibold text-zinc-900 tabular-nums">
+            <div className="flex items-center justify-between py-3">
+              <span className="text-[13.5px] text-[#575752]">Estimated next invoice</span>
+              <span className="text-[14px] font-semibold text-[#0B5CD5] tabular-nums">
                 ${status?.estimated_next_invoice ?? 0}
               </span>
             </div>
             {status?.current_period_end && (
-              <div className="flex items-center justify-between py-2.5">
-                <span className="text-sm text-zinc-600">Current period ends</span>
-                <span className="text-sm font-medium text-zinc-900">
+              <div className="flex items-center justify-between py-3 last:pb-0">
+                <span className="text-[13.5px] text-[#575752]">Current period ends</span>
+                <span className="text-[13.5px] font-medium text-[#141413] tabular-nums">
                   {new Date(status.current_period_end).toLocaleDateString()}
                 </span>
               </div>
             )}
           </div>
-        </div>
-
-        {/* Policy notice */}
-        <div className="flex items-start gap-2.5 p-3 rounded-lg bg-zinc-50 border border-zinc-200">
-          <CreditCard className="h-4 w-4 text-zinc-400 mt-0.5 shrink-0" />
-          <p className="text-xs text-zinc-500">
-            Billing is based on highest number of connected accounts during the billing period.
-            Deleting accounts does not reduce charges already accrued in the current period.
-          </p>
-        </div>
-      </SettingsSection>
+        </SettingsSection>
+      </div>
 
       <UpgradeModal
         open={upgradeOpen}
@@ -465,10 +450,11 @@ function IntegrationsSection() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
       <SettingsSection
-        title="Outbound Webhooks (Zapier / Make / n8n / CRM)"
+        title="Outbound Webhooks (Clay / Attio / Zapier / n8n)"
         description="Receive signed HMAC-SHA256 JSON events when leads connect, reply, or receive messages"
+        className="xl:col-span-7"
       >
         <form onSubmit={addWebhook} className="space-y-3">
           <div className="flex gap-2">
@@ -480,7 +466,7 @@ function IntegrationsSection() {
               required
               className={inputCls}
             />
-            <Button type="submit" size="sm" disabled={creating || !selectedEvents.length} className="shrink-0 h-auto px-4">
+            <Button type="submit" size="md" disabled={creating || !selectedEvents.length} className="shrink-0 h-10 px-4">
               {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
               Add
             </Button>
@@ -494,10 +480,10 @@ function IntegrationsSection() {
                   type="button"
                   onClick={() => toggleEvent(ev)}
                   className={cn(
-                    'px-2.5 py-1 rounded-full text-xs font-medium ring-1 ring-inset transition-colors',
+                    'px-2.5 py-1 rounded-full text-[12px] font-medium ring-1 ring-inset transition-colors cursor-pointer',
                     active
-                      ? 'bg-indigo-50 text-indigo-700 ring-indigo-200'
-                      : 'bg-white text-zinc-500 ring-zinc-200 hover:bg-zinc-50'
+                      ? 'bg-[#EFF5FF] text-[#0B5CD5] ring-[#C9DCFD]'
+                      : 'bg-white text-[#575752] ring-[#E4E4DF] hover:bg-[#F9F9F7]'
                   )}
                 >
                   {ev}
@@ -509,28 +495,28 @@ function IntegrationsSection() {
 
         {loadingHooks ? (
           <div className="flex items-center justify-center py-6">
-            <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+            <Loader2 className="h-4 w-4 animate-spin text-[#8C8C85]" />
           </div>
         ) : webhooks.length === 0 ? (
-          <p className="text-xs text-zinc-400 pt-1">No webhook endpoints configured yet.</p>
+          <p className="text-[12.5px] text-[#8C8C85] pt-2">No webhook endpoints configured yet.</p>
         ) : (
-          <div className="divide-y divide-zinc-100 border border-zinc-200 rounded-lg overflow-hidden">
+          <div className="divide-y divide-[#EFEFEA] border border-[#E4E4DF] rounded-[8px] overflow-hidden">
             {webhooks.map((hook) => (
               <div key={hook.id} className="p-3.5 flex items-start justify-between gap-3 bg-white">
-                <div className="min-w-0 space-y-1">
-                  <p className="text-xs font-mono font-medium text-zinc-800 truncate">{hook.url}</p>
+                <div className="min-w-0 space-y-1.5">
+                  <p className="text-[12px] font-mono font-medium text-[#141413] truncate">{hook.url}</p>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {hook.events.map((ev) => (
-                      <span key={ev} className="px-1.5 py-0.5 rounded bg-zinc-100 text-[10px] font-medium text-zinc-600">
+                      <span key={ev} className="px-2 py-0.5 rounded bg-[#F4F4F1] text-[10.5px] font-medium text-[#575752]">
                         {ev}
                       </span>
                     ))}
                     {hook.last_status_code !== null && hook.last_status_code !== undefined && (
                       <span className={cn(
-                        'px-1.5 py-0.5 rounded text-[10px] font-medium',
+                        'px-2 py-0.5 rounded text-[10.5px] font-medium',
                         hook.last_status_code >= 200 && hook.last_status_code < 300
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-red-50 text-red-600'
+                          ? 'bg-[#ECFDF3] text-[#157F4B]'
+                          : 'bg-[#FEF3F2] text-[#B42318]'
                       )}>
                         HTTP {hook.last_status_code || 'ERR'}
                       </span>
@@ -541,16 +527,16 @@ function IntegrationsSection() {
                   <button
                     type="button"
                     onClick={() => copySecret(hook.id, hook.secret)}
-                    className="p-1.5 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 rounded-md"
+                    className="p-1.5 text-[#787872] hover:text-[#141413] hover:bg-[#F4F4F1] rounded-[6px] cursor-pointer"
                     title="Copy signing secret"
                   >
-                    {copiedId === hook.id ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedId === hook.id ? <Check className="h-3.5 w-3.5 text-[#157F4B]" /> : <Copy className="h-3.5 w-3.5" />}
                   </button>
                   <button
                     type="button"
                     onClick={() => void testWebhook(hook.id)}
                     disabled={testingId === hook.id}
-                    className="p-1.5 text-zinc-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md"
+                    className="p-1.5 text-[#787872] hover:text-[#0B5CD5] hover:bg-[#EFF5FF] rounded-[6px] cursor-pointer"
                     title="Send test ping"
                   >
                     {testingId === hook.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
@@ -558,7 +544,7 @@ function IntegrationsSection() {
                   <button
                     type="button"
                     onClick={() => void deleteWebhook(hook.id)}
-                    className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+                    className="p-1.5 text-[#787872] hover:text-[#B42318] hover:bg-[#FEF3F2] rounded-[6px] cursor-pointer"
                     title="Delete webhook"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -570,32 +556,36 @@ function IntegrationsSection() {
         )}
       </SettingsSection>
 
-      <SettingsSection title="Connected services" description="Active platform services configured for your workspace">
-        {[
-          { name: 'LinkedIn Session Connector', status: 'Active', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
-          { name: 'Supabase Auth & Database',   status: 'Active', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
-          { name: 'Stripe Billing',             status: 'Active', color: 'text-emerald-600 bg-emerald-50 ring-emerald-200' },
-        ].map(({ name, status, color }) => (
-          <div key={name} className="flex items-center justify-between py-2.5 border-b border-zinc-50 last:border-0">
-            <div className="flex items-center gap-2.5">
-              <div className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
-              <span className="text-sm text-zinc-700">{name}</span>
+      <SettingsSection
+        title="Connected Platform Services"
+        description="Active infrastructure services powering your workspace"
+        className="xl:col-span-5"
+      >
+        <div className="divide-y divide-[#EFEFEA]">
+          {[
+            { name: 'LinkedIn Session Connector', status: 'Active' },
+            { name: 'Supabase Auth & Database',   status: 'Active' },
+            { name: 'Stripe Billing Engine',      status: 'Active' },
+          ].map(({ name, status }) => (
+            <div key={name} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+              <div className="flex items-center gap-2.5">
+                <div className="h-2 w-2 rounded-full bg-[#157F4B] shrink-0" />
+                <span className="text-[13.5px] text-[#141413]">{name}</span>
+              </div>
+              <Badge variant="success">{status}</Badge>
             </div>
-            <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ring-1 ring-inset', color)}>
-              {status}
-            </span>
-          </div>
-        ))}
+          ))}
+        </div>
       </SettingsSection>
     </div>
   );
 }
 
 function SecuritySection({ user }: { user: UserData | null }) {
-  const [currentPw, setCurrentPw]   = useState('');
-  const [newPw, setNewPw]           = useState('');
-  const [confirmPw, setConfirmPw]   = useState('');
-  const [saving, setSaving]         = useState(false);
+  const [currentPw, setCurrentPw]     = useState('');
+  const [newPw, setNewPw]             = useState('');
+  const [confirmPw, setConfirmPw]     = useState('');
+  const [saving, setSaving]           = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const supabase = createClient();
 
@@ -627,14 +617,14 @@ function SecuritySection({ user }: { user: UserData | null }) {
     : 'Unknown';
 
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
       <SettingsSection
-        title="Change password"
+        title="Change Password"
         description="Use a strong password of at least 8 characters"
         footer={
           <Button size="sm" onClick={changePassword} disabled={saving || !newPw}>
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Update password
+            Update Password
           </Button>
         }
       >
@@ -649,43 +639,45 @@ function SecuritySection({ user }: { user: UserData | null }) {
             type="password"
             value={confirmPw}
             onChange={e => setConfirmPw(e.target.value)}
-            className={cn(inputCls, confirmPw && newPw !== confirmPw && 'border-red-300 focus:ring-red-400')}
+            className={cn(inputCls, confirmPw && newPw !== confirmPw && 'border-[#FECDCA] focus:ring-[#B42318]')}
             placeholder="••••••••"
           />
           {confirmPw && newPw !== confirmPw && (
-            <p className="text-xs text-red-500 mt-1">Passwords do not match</p>
+            <p className="text-[12px] text-[#B42318] mt-1">Passwords do not match</p>
           )}
         </Field>
       </SettingsSection>
 
-      <SettingsSection title="Session info" description="Details about your current session">
-        <div className="divide-y divide-zinc-50">
-          <div className="flex items-center justify-between py-3 first:pt-0">
-            <span className="text-sm text-zinc-600">Last sign in</span>
-            <span className="text-sm font-medium text-zinc-900">{lastLogin}</span>
+      <div className="space-y-6">
+        <SettingsSection title="Session Info" description="Details about your active login session">
+          <div className="divide-y divide-[#EFEFEA]">
+            <div className="flex items-center justify-between py-3 first:pt-0">
+              <span className="text-[13.5px] text-[#575752]">Last sign in</span>
+              <span className="text-[13.5px] font-medium text-[#141413]">{lastLogin}</span>
+            </div>
+            <div className="flex items-center justify-between py-3 last:pb-0">
+              <span className="text-[13.5px] text-[#575752]">Account email</span>
+              <span className="text-[13.5px] font-medium text-[#141413]">{user?.email || '—'}</span>
+            </div>
           </div>
-          <div className="flex items-center justify-between py-3">
-            <span className="text-sm text-zinc-600">Email</span>
-            <span className="text-sm font-medium text-zinc-900">{user?.email || '—'}</span>
-          </div>
-        </div>
-      </SettingsSection>
+        </SettingsSection>
 
-      <div className="bg-white rounded-xl border border-red-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-red-100 bg-red-50/40">
-          <p className="text-sm font-semibold text-red-700">Danger zone</p>
-          <p className="text-xs text-red-500 mt-0.5">These actions are permanent and cannot be undone</p>
-        </div>
-        <div className="px-6 divide-y divide-zinc-50">
-          <DangerSection
-            title="Delete account"
-            description="Permanently delete your account and all associated data"
-            action={
-              <Button variant="destructive" size="sm" onClick={() => setShowConfirm(true)}>
-                Delete account
-              </Button>
-            }
-          />
+        <div className="bg-white rounded-[10px] border border-[#FECDCA] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#FECDCA] bg-[#FEF3F2]">
+            <p className="text-[14.5px] font-semibold text-[#B42318]">Danger Zone</p>
+            <p className="text-[12px] text-[#B42318]/80 mt-0.5">Permanent actions that cannot be undone</p>
+          </div>
+          <div className="px-6">
+            <DangerSection
+              title="Delete account"
+              description="Permanently delete your account, campaigns, and all synced data"
+              action={
+                <Button variant="destructive" size="sm" onClick={() => setShowConfirm(true)}>
+                  Delete Account
+                </Button>
+              }
+            />
+          </div>
         </div>
       </div>
 
@@ -717,8 +709,6 @@ function SecuritySection({ user }: { user: UserData | null }) {
   );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
-
 export default function SettingsPage() {
   const [active, setActive] = useState<Section>('profile');
   const [user, setUser] = useState<UserData | null>(null);
@@ -732,46 +722,36 @@ export default function SettingsPage() {
   useEffect(() => { fetchUser(); }, [fetchUser]);
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Page header */}
-      <div className="px-8 py-5 border-b border-zinc-200 bg-white">
-        <h1 className="text-xl font-semibold text-zinc-900">Settings</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">Manage your account and preferences</p>
-      </div>
+    <div className="flex-1 flex flex-col min-h-0">
+      <PageHeader title="Settings" subtitle="Manage your profile, billing cycle, webhooks, and security" />
 
-      {/* 2-column layout */}
-      <div className="flex flex-1 min-h-0">
-
-        {/* Left nav */}
-        <aside className="w-52 shrink-0 border-r border-zinc-200 bg-white px-3 py-4 space-y-0.5">
+      <div className="flex flex-1 min-h-0 flex-col md:flex-row">
+        {/* Left Settings Sub-Navigation */}
+        <aside className="w-full md:w-[230px] shrink-0 border-b md:border-b-0 md:border-r border-[#E4E4DF] bg-[#F9F9F7] p-4 flex md:flex-col gap-1 overflow-x-auto">
           {NAV.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => setActive(id)}
               className={cn(
-                'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors text-left',
+                'flex items-center gap-2.5 px-3 py-2.5 rounded-[8px] text-[13.5px] transition-colors text-left whitespace-nowrap cursor-pointer',
                 active === id
-                  ? 'bg-indigo-50 text-indigo-700 font-medium'
-                  : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
+                  ? 'bg-[#E6E6E1] text-[#141413] font-semibold'
+                  : 'text-[#575752] font-medium hover:bg-[#ECECE7] hover:text-[#141413]'
               )}
             >
-              <Icon className={cn('h-4 w-4 shrink-0', active === id ? 'text-indigo-600' : 'text-zinc-400')} />
+              <Icon className={cn('h-4 w-4 shrink-0 stroke-[1.75]', active === id ? 'text-[#141413]' : 'text-[#787872]')} />
               {label}
-              {active === id && <ChevronRight className="h-3.5 w-3.5 ml-auto text-indigo-400" />}
             </button>
           ))}
         </aside>
 
-        {/* Right panel */}
-        <main className="flex-1 overflow-y-auto p-8">
-          <div className="max-w-2xl space-y-5">
-            {active === 'profile'      && <ProfileSection user={user} />}
-            {active === 'billing'      && <BillingSection />}
-            {active === 'integrations' && <IntegrationsSection />}
-            {active === 'security'     && <SecuritySection user={user} />}
-          </div>
-        </main>
-
+        {/* Full-Width Balanced Right Sheet */}
+        <div className="flex-1 overflow-y-auto p-7">
+          {active === 'profile'      && <ProfileSection user={user} />}
+          {active === 'billing'      && <BillingSection />}
+          {active === 'integrations' && <IntegrationsSection />}
+          {active === 'security'     && <SecuritySection user={user} />}
+        </div>
       </div>
     </div>
   );
