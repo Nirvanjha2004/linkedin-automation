@@ -76,3 +76,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
+
+// Allow external cron services that send GET requests — delegate to the POST handler
+export async function GET(request: NextRequest) {
+  return POST(request);
+}
