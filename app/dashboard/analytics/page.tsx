@@ -11,9 +11,10 @@ import {
 } from 'recharts';
 import type { TooltipProps } from 'recharts';
 import {
-  TrendingUp, Users, MessageSquare, UserCheck, ChevronDown,
+  TrendingUp, Users, MessageSquare, UserCheck, ChevronDown, Sparkles, RefreshCw, Loader2,
 } from 'lucide-react';
 import type { DailySeriesPoint, FunnelStage } from '@/lib/analytics/metrics';
+import type { CampaignDigestResult } from '@/lib/ai/analytics';
 
 interface CampaignStat {
   id: string;
@@ -167,6 +168,17 @@ export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState<'7' | '30' | '90' | 'all'>('30');
   const [selectedAccountId, setSelectedAccountId] = useState<string>('all');
+  const [digest, setDigest] = useState<CampaignDigestResult | null>(null);
+  const [loadingDigest, setLoadingDigest] = useState(false);
+
+  const fetchDigest = useCallback(async (selectedRange: string, accountId: string) => {
+    setLoadingDigest(true);
+    try {
+      const { data } = await axios.get(`/api/ai/analytics/digest?days=${selectedRange}&account_id=${accountId}`);
+      setDigest(data.digest || null);
+    } catch { /* non-fatal */ }
+    finally { setLoadingDigest(false); }
+  }, []);
 
   const fetchData = useCallback(async (selectedRange: string, accountId: string) => {
     setLoading(true);
@@ -180,7 +192,10 @@ export default function AnalyticsPage() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { fetchData(range, selectedAccountId); }, [fetchData, range, selectedAccountId]);
+  useEffect(() => {
+    fetchData(range, selectedAccountId);
+    void fetchDigest(range, selectedAccountId);
+  }, [fetchData, fetchDigest, range, selectedAccountId]);
 
   const totalLeads     = campaigns.reduce((s, c) => s + (c.stats?.total_leads || 0), 0);
   const totalConnected = campaigns.reduce((s, c) => s + (c.stats?.connected    || 0), 0);
@@ -287,6 +302,44 @@ export default function AnalyticsPage() {
             accent
           />
         </div>
+
+        {digest && (
+          <div className="bg-[#F9F9F7] rounded-[10px] border border-[#E4E4DF] overflow-hidden shrink-0">
+            <div className="px-6 py-3.5 border-b border-[#E4E4DF] flex items-center justify-between gap-4 flex-wrap bg-white">
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-[#141413] inline-flex items-center gap-1.5">
+                  <Sparkles className="h-4 w-4 text-[#0B5CD5]" />
+                  AI Campaign Coach &amp; Weekly Digest
+                </p>
+                <p className="text-[12.5px] text-[#575752] mt-0.5">{digest.headline}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void fetchDigest(range, selectedAccountId)}
+                disabled={loadingDigest}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[7px] border border-[#E4E4DF] bg-white text-[12px] font-medium text-[#141413] hover:bg-[#F4F4F1] disabled:opacity-50 cursor-pointer"
+              >
+                {loadingDigest ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                Refresh
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E4E4DF]">
+              {digest.insights.map((ins, idx) => (
+                <div key={idx} className="p-5 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className={cn(
+                      'h-2 w-2 rounded-full shrink-0',
+                      ins.type === 'positive' ? 'bg-[#157F4B]' : ins.type === 'warning' ? 'bg-[#B54708]' : 'bg-[#0B5CD5]'
+                    )} />
+                    <p className="text-[13px] font-semibold text-[#141413]">{ins.title}</p>
+                  </div>
+                  <p className="text-[12.5px] text-[#575752] leading-snug">{ins.detail}</p>
+                  <p className="text-[12px] font-medium text-[#0B5CD5] pt-0.5">→ {ins.action}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {campaigns.length === 0 ? (
           <EmptyAnalytics />
