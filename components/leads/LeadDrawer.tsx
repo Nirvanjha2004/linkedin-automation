@@ -7,8 +7,9 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@/lib/utils';
 import {
   X, ExternalLink, MapPin, Building2, Briefcase,
-  Tag, FileText, Plus, Loader2,
+  Tag, FileText, Plus, Loader2, Sparkles, Copy, Check,
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 const PRESET_TAGS = [
   { label: 'Hot lead',       color: 'bg-[#FEF3F2] text-[#B42318] ring-[#FECDCA]' },
@@ -57,16 +58,18 @@ function TagPill({ label, onRemove }: { label: string; onRemove?: () => void }) 
 interface LeadDrawerProps {
   lead: Lead | null;
   onClose: () => void;
-  onUpdate: (updated: Pick<Lead, 'id' | 'notes' | 'tags'>) => void;
+  onUpdate: (updated: Partial<Lead> & { id: string }) => void;
 }
 
 export default function LeadDrawer({ lead, onClose, onUpdate }: LeadDrawerProps) {
-  const [notes, setNotes]             = useState('');
-  const [tags, setTags]               = useState<string[]>([]);
-  const [tagInput, setTagInput]       = useState('');
-  const [saving, setSaving]           = useState(false);
-  const [dirty, setDirty]             = useState(false);
-  const [showPresets, setShowPresets] = useState(false);
+  const [notes, setNotes]               = useState('');
+  const [tags, setTags]                 = useState<string[]>([]);
+  const [tagInput, setTagInput]         = useState('');
+  const [saving, setSaving]             = useState(false);
+  const [dirty, setDirty]               = useState(false);
+  const [showPresets, setShowPresets]   = useState(false);
+  const [researching, setResearching]   = useState(false);
+  const [copiedIcebreaker, setCopiedIcebreaker] = useState(false);
   const tagInputRef = useRef<HTMLInputElement>(null);
   const presetsRef  = useRef<HTMLDivElement>(null);
   const saveTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -137,6 +140,35 @@ export default function LeadDrawer({ lead, onClose, onUpdate }: LeadDrawerProps)
     } else if (e.key === 'Backspace' && !tagInput && tags.length) {
       removeTag(tags[tags.length - 1]);
     }
+  };
+
+  const runAiResearch = async () => {
+    if (!lead) return;
+    setResearching(true);
+    try {
+      const { data } = await axios.post('/api/ai/leads/research', { lead_ids: [lead.id] });
+      const res = data.results?.[0];
+      if (res) {
+        onUpdate({
+          id: lead.id,
+          icp_score: res.icp_score,
+          icp_reason: res.icp_reason,
+          ai_icebreaker: res.ai_icebreaker,
+          custom_fields: res.custom_fields,
+        });
+        toast.success(`AI research complete${res.source === 'heuristic' ? ' (smart fallback)' : ''}`);
+      }
+    } catch {
+      toast.error('Failed to research lead');
+    } finally {
+      setResearching(false);
+    }
+  };
+
+  const copyIcebreaker = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedIcebreaker(true);
+    setTimeout(() => setCopiedIcebreaker(false), 1800);
   };
 
   const availablePresets = PRESET_TAGS.filter(p => !tags.includes(p.label));
@@ -222,6 +254,63 @@ export default function LeadDrawer({ lead, onClose, onUpdate }: LeadDrawerProps)
               </div>
             </div>
           )}
+
+          {/* AI Lead Intelligence: ICP Fit + Auto-Icebreaker */}
+          <div className="px-6 py-4 border-b border-[#E4E4DF] shrink-0 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#141413]">
+                <Sparkles className="h-3.5 w-3.5 text-[#0B5CD5]" />
+                AI Research &amp; ICP Fit
+              </span>
+              <button
+                type="button"
+                onClick={() => void runAiResearch()}
+                disabled={researching}
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] bg-[#EFF5FF] border border-[#C9DCFD] text-[#0B5CD5] text-[11.5px] font-medium hover:bg-[#DCE9FF] disabled:opacity-50 cursor-pointer"
+              >
+                {researching ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                {lead.ai_icebreaker ? 'Refresh' : 'Generate'}
+              </button>
+            </div>
+
+            {lead.icp_score !== null && lead.icp_score !== undefined ? (
+              <div className="rounded-[8px] border border-[#E4E4DF] bg-[#F9F9F7] p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium text-[#575752]">ICP Fit Score</span>
+                  <span className="text-[13px] font-semibold text-[#0B5CD5] tabular-nums">
+                    {lead.icp_score} / 100
+                  </span>
+                </div>
+                {lead.icp_reason && (
+                  <p className="text-[12px] text-[#575752] leading-snug">{lead.icp_reason}</p>
+                )}
+                {lead.ai_icebreaker && (
+                  <div className="pt-2 border-t border-[#E4E4DF] space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-[#8C8C85]">
+                        Saved as <code className="font-mono text-[#0B5CD5]">{'{{icebreaker}}'}</code>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyIcebreaker(lead.ai_icebreaker!)}
+                        className="inline-flex items-center gap-1 text-[11px] text-[#575752] hover:text-[#141413] cursor-pointer"
+                      >
+                        {copiedIcebreaker ? <Check className="h-3 w-3 text-[#157F4B]" /> : <Copy className="h-3 w-3" />}
+                        {copiedIcebreaker ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                    <p className="text-[12.5px] text-[#141413] bg-white border border-[#E4E4DF] rounded-[6px] p-2.5 leading-relaxed">
+                      {lead.ai_icebreaker}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-[12px] text-[#8C8C85]">
+                Score this lead against your ICP and generate a personalized <code className="font-mono">{'{{icebreaker}}'}</code> opening line.
+              </p>
+            )}
+          </div>
 
           {/* Tags */}
           <div className="px-6 py-5 border-b border-[#E4E4DF] shrink-0">

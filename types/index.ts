@@ -48,6 +48,8 @@ export interface SequenceStep {
   type: SequenceStepType;
   delay_days: number;
   message?: string;
+  ab_enabled?: boolean;
+  variant_b_message?: string;
 }
 
 export interface MessageTemplate {
@@ -106,6 +108,12 @@ export interface Lead {
   public_profile_url?: string;
   enriched_at?: string;
   replied_at?: string;
+  // AI Intelligence fields (Phase 1 & 5)
+  icp_score?: number | null;
+  icp_reason?: string | null;
+  ai_icebreaker?: string | null;
+  ai_voice_script?: string | null;
+  ai_researched_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -171,6 +179,11 @@ export interface Conversation {
   last_external_message_id?: string;
   unread_count: number;
   last_message_at?: string;
+  ai_sentiment?: string | null;
+  ai_summary?: string | null;
+  ai_next_step?: string | null;
+  snoozed_until?: string | null;
+  snooze_reason?: string | null;
   created_at: string;
   updated_at: string;
 }

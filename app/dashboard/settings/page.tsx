@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import {
-  User, CreditCard, Plug, Shield, Loader2,
+  User, CreditCard, Plug, Shield, Sparkles, Loader2,
   AlertTriangle, AlertCircle,
   Plus, Trash2, Send, Copy, Check,
 } from 'lucide-react';
@@ -16,7 +16,7 @@ import { UpgradeModal } from '@/components/billing/UpgradeModal';
 import { WEBHOOK_EVENTS, type WebhookEventType } from '@/lib/webhooks/dispatcher';
 import type { BillingStatus } from '@/types';
 
-type Section = 'profile' | 'billing' | 'integrations' | 'security';
+type Section = 'profile' | 'ai' | 'billing' | 'integrations' | 'security';
 
 interface UserData {
   email?: string;
@@ -124,6 +124,7 @@ function ConfirmModal({
 
 const NAV: { id: Section; label: string; icon: React.ElementType }[] = [
   { id: 'profile',      label: 'Profile & Safety', icon: User       },
+  { id: 'ai',           label: 'AI Co-Pilot',      icon: Sparkles   },
   { id: 'billing',      label: 'Billing & Plan',   icon: CreditCard },
   { id: 'integrations', label: 'Webhooks & Apps',  icon: Plug       },
   { id: 'security',     label: 'Security',         icon: Shield     },
@@ -200,6 +201,185 @@ function ProfileSection({ user }: { user: UserData | null }) {
             </div>
           ))}
         </div>
+      </SettingsSection>
+    </div>
+  );
+}
+
+function AiSettingsSection() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [icpDescription, setIcpDescription] = useState('');
+  const [offerContext, setOfferContext] = useState('');
+  const [defaultTone, setDefaultTone] = useState<'casual' | 'direct' | 'founder'>('founder');
+  const [provider, setProvider] = useState<'auto' | 'openai' | 'gemini' | 'anthropic'>('auto');
+  const [apiKey, setApiKey] = useState('');
+  const [hasCustomKey, setHasCustomKey] = useState(false);
+  const [mode, setMode] = useState<'llm' | 'heuristic'>('heuristic');
+  const [activeProvider, setActiveProvider] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/ai/settings')
+      .then((r) => r.json())
+      .then((data) => {
+        const s = data.settings;
+        if (s) {
+          setIcpDescription(s.icp_description || '');
+          setOfferContext(s.offer_context || '');
+          setDefaultTone(s.default_tone || 'founder');
+          setProvider(s.provider || 'auto');
+          setHasCustomKey(Boolean(s.has_custom_key));
+          setMode(s.mode || 'heuristic');
+          setActiveProvider(s.active_provider || null);
+        }
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const saveSettings = async (clearKey = false) => {
+    setSaving(true);
+    try {
+      const res = await fetch('/api/ai/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          icp_description: icpDescription,
+          offer_context: offerContext,
+          default_tone: defaultTone,
+          provider,
+          ...(clearKey ? { api_key: '' } : apiKey.trim() ? { api_key: apiKey.trim() } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to save AI settings');
+        return;
+      }
+      setHasCustomKey(Boolean(data.settings?.has_custom_key));
+      setMode(data.settings?.mode || 'heuristic');
+      setActiveProvider(data.settings?.active_provider || null);
+      setApiKey('');
+      toast.success('AI Co-Pilot settings saved');
+    } catch {
+      toast.error('Failed to save AI settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-5 w-5 animate-spin text-[#0B5CD5]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+      <SettingsSection
+        title="ICP & Product Context"
+        description="Powers auto-icebreakers, ICP lead scoring, draft replies, and voice-note scripts"
+        footer={
+          <Button size="sm" onClick={() => void saveSettings(false)} disabled={saving}>
+            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Save AI Settings
+          </Button>
+        }
+      >
+        <Field label="Ideal Customer Profile (ICP)" hint="Describe who you want to connect with in one sentence">
+          <textarea
+            value={icpDescription}
+            onChange={(e) => setIcpDescription(e.target.value)}
+            rows={3}
+            placeholder="e.g. Series A–B fintech CTOs and VPs of Engineering hiring senior engineers"
+            className="w-full px-3.5 py-2.5 border border-[#E4E4DF] rounded-[8px] text-[13.5px] bg-white text-[#141413] placeholder:text-[#8C8C85] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5] resize-none"
+          />
+        </Field>
+        <Field label="Your Offer / Context" hint="Briefly explain what you build or why you reach out">
+          <textarea
+            value={offerContext}
+            onChange={(e) => setOfferContext(e.target.value)}
+            rows={3}
+            placeholder="e.g. We help engineering teams automate referral outreach safely across multiple LinkedIn accounts"
+            className="w-full px-3.5 py-2.5 border border-[#E4E4DF] rounded-[8px] text-[13.5px] bg-white text-[#141413] placeholder:text-[#8C8C85] focus:outline-none focus:ring-2 focus:ring-[#0B5CD5] resize-none"
+          />
+        </Field>
+        <Field label="Default Writing Tone">
+          <div className="grid grid-cols-3 gap-2">
+            {([
+              ['founder', 'Founder-to-Founder'],
+              ['direct', 'Direct'],
+              ['casual', 'Casual'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setDefaultTone(key)}
+                className={cn(
+                  'h-9 rounded-[8px] border text-[12.5px] font-medium transition-colors cursor-pointer',
+                  defaultTone === key
+                    ? 'bg-[#141413] border-[#141413] text-white'
+                    : 'bg-white border-[#E4E4DF] text-[#575752] hover:bg-[#F9F9F7]'
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </Field>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Model Provider (BYOK)"
+        description="Use OpenAI, Gemini, or Anthropic — or run with built-in smart fallback heuristics"
+      >
+        <div className="flex items-center justify-between p-3.5 rounded-[8px] bg-[#F9F9F7] border border-[#E4E4DF]">
+          <div>
+            <p className="text-[13px] font-semibold text-[#141413]">Active Engine</p>
+            <p className="text-[12px] text-[#8C8C85]">
+              {mode === 'llm'
+                ? `Live LLM connected (${activeProvider})`
+                : 'Built-in smart fallback active (add an API key for live LLM)'}
+            </p>
+          </div>
+          <Badge variant={mode === 'llm' ? 'success' : 'secondary'}>
+            {mode === 'llm' ? 'Live LLM' : 'Fallback'}
+          </Badge>
+        </div>
+
+        <Field label="Preferred Provider">
+          <select
+            value={provider}
+            onChange={(e) => setProvider(e.target.value as 'auto' | 'openai' | 'gemini' | 'anthropic')}
+            className={inputCls}
+          >
+            <option value="auto">Auto-detect (from key or env)</option>
+            <option value="openai">OpenAI (GPT-4o mini)</option>
+            <option value="gemini">Google Gemini (2.0 Flash)</option>
+            <option value="anthropic">Anthropic (Claude 3.5 Haiku)</option>
+          </select>
+        </Field>
+
+        <Field
+          label="Personal API Key (encrypted at rest)"
+          hint={hasCustomKey ? 'A custom key is saved. Enter a new one to replace it.' : 'Optional — falls back to server env vars OPENAI_API_KEY / GEMINI_API_KEY / ANTHROPIC_API_KEY.'}
+        >
+          <div className="flex gap-2">
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={hasCustomKey ? '••••••••••••••••' : 'sk-... / AIza... / sk-ant-...'}
+              className={inputCls}
+            />
+            {hasCustomKey && (
+              <Button variant="outline" size="md" onClick={() => void saveSettings(true)} disabled={saving} className="shrink-0 h-10">
+                Clear
+              </Button>
+            )}
+          </div>
+        </Field>
       </SettingsSection>
     </div>
   );
@@ -748,6 +928,7 @@ export default function SettingsPage() {
         {/* Full-Width Balanced Right Sheet */}
         <div className="flex-1 overflow-y-auto p-7">
           {active === 'profile'      && <ProfileSection user={user} />}
+          {active === 'ai'           && <AiSettingsSection />}
           {active === 'billing'      && <BillingSection />}
           {active === 'integrations' && <IntegrationsSection />}
           {active === 'security'     && <SecuritySection user={user} />}
