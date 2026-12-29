@@ -10,13 +10,20 @@ import {
 const createWebhookSchema = z.object({
   url: z.string().trim().min(1, 'Webhook URL is required').max(500),
   events: z.array(z.enum(WEBHOOK_EVENTS)).min(1, 'Select at least one event'),
+  ai_enrich: z.boolean().optional(),
+  warm_only: z.boolean().optional(),
 });
 
 const patchWebhookSchema = z.object({
   id: z.string().uuid(),
   is_active: z.boolean().optional(),
   events: z.array(z.enum(WEBHOOK_EVENTS)).min(1).optional(),
+  ai_enrich: z.boolean().optional(),
+  warm_only: z.boolean().optional(),
 });
+
+const BASE_SELECT = 'id, url, secret, events, is_active, last_triggered_at, last_status_code, created_at';
+const FULL_SELECT = `${BASE_SELECT}, ai_enrich, warm_only`;
 
 // GET /api/webhooks
 export async function GET() {
@@ -27,11 +34,21 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('webhooks')
-      .select('id, url, secret, events, is_active, last_triggered_at, last_status_code, created_at')
+      .select(FULL_SELECT)
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
+
+    if (error && (error as { code?: string }).code === '42703') {
+      const fallback = await supabase
+        .from('webhooks')
+        .select(BASE_SELECT)
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
 
     if (error) throw error;
     return NextResponse.json({ webhooks: data ?? [] });
@@ -64,17 +81,33 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: urlCheck.reason }, { status: 400 });
     }
 
-    const { data, error } = await supabase
+    const baseInsert = {
+      user_id: user.id,
+      url: parsed.data.url,
+      secret: generateWebhookSecret(),
+      events: parsed.data.events,
+      is_active: true,
+    };
+
+    let { data, error } = await supabase
       .from('webhooks')
       .insert({
-        user_id: user.id,
-        url: parsed.data.url,
-        secret: generateWebhookSecret(),
-        events: parsed.data.events,
-        is_active: true,
+        ...baseInsert,
+        ai_enrich: parsed.data.ai_enrich ?? true,
+        warm_only: parsed.data.warm_only ?? false,
       })
-      .select('id, url, secret, events, is_active, last_triggered_at, last_status_code, created_at')
+      .select(FULL_SELECT)
       .single();
+
+    if (error && (error as { code?: string }).code === '42703') {
+      const fallback = await supabase
+        .from('webhooks')
+        .insert(baseInsert)
+        .select(BASE_SELECT)
+        .single();
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
 
     if (error) throw error;
     return NextResponse.json({ webhook: data }, { status: 201 });
@@ -105,14 +138,31 @@ export async function PATCH(request: NextRequest) {
     const update: Record<string, unknown> = {};
     if (parsed.data.is_active !== undefined) update.is_active = parsed.data.is_active;
     if (parsed.data.events !== undefined) update.events = parsed.data.events;
+    if (parsed.data.ai_enrich !== undefined) update.ai_enrich = parsed.data.ai_enrich;
+    if (parsed.data.warm_only !== undefined) update.warm_only = parsed.data.warm_only;
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('webhooks')
       .update(update)
       .eq('id', parsed.data.id)
       .eq('user_id', user.id)
-      .select('id, url, secret, events, is_active, last_triggered_at, last_status_code, created_at')
+      .select(FULL_SELECT)
       .single();
+
+    if (error && (error as { code?: string }).code === '42703') {
+      const baseUpdate: Record<string, unknown> = {};
+      if (parsed.data.is_active !== undefined) baseUpdate.is_active = parsed.data.is_active;
+      if (parsed.data.events !== undefined) baseUpdate.events = parsed.data.events;
+      const fallback = await supabase
+        .from('webhooks')
+        .update(baseUpdate)
+        .eq('id', parsed.data.id)
+        .eq('user_id', user.id)
+        .select(BASE_SELECT)
+        .single();
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
 
     if (error) throw error;
     return NextResponse.json({ webhook: data });

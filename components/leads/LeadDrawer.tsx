@@ -7,7 +7,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@/lib/utils';
 import {
   X, ExternalLink, MapPin, Building2, Briefcase,
-  Tag, FileText, Plus, Loader2, Sparkles, Copy, Check,
+  Tag, FileText, Plus, Loader2, Sparkles, Copy, Check, Mic,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -70,6 +70,9 @@ export default function LeadDrawer({ lead, onClose, onUpdate }: LeadDrawerProps)
   const [showPresets, setShowPresets]   = useState(false);
   const [researching, setResearching]   = useState(false);
   const [copiedIcebreaker, setCopiedIcebreaker] = useState(false);
+  const [generatingVoice, setGeneratingVoice] = useState(false);
+  const [copiedVoice, setCopiedVoice] = useState(false);
+  const [voiceMeta, setVoiceMeta] = useState<{ word_count: number; estimated_seconds: number } | null>(null);
   const tagInputRef = useRef<HTMLInputElement>(null);
   const presetsRef  = useRef<HTMLDivElement>(null);
   const saveTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -80,6 +83,7 @@ export default function LeadDrawer({ lead, onClose, onUpdate }: LeadDrawerProps)
     setTags(lead.tags ?? []);
     setDirty(false);
     setTagInput('');
+    setVoiceMeta(null);
   }, [lead?.id]);
 
   useEffect(() => {
@@ -169,6 +173,32 @@ export default function LeadDrawer({ lead, onClose, onUpdate }: LeadDrawerProps)
     navigator.clipboard.writeText(text);
     setCopiedIcebreaker(true);
     setTimeout(() => setCopiedIcebreaker(false), 1800);
+  };
+
+  const generateVoiceScript = async () => {
+    if (!lead) return;
+    setGeneratingVoice(true);
+    try {
+      const { data } = await axios.post('/api/ai/voice-script', { lead_id: lead.id });
+      if (data?.script) {
+        onUpdate({ id: lead.id, ai_voice_script: data.script });
+        setVoiceMeta({
+          word_count: data.word_count,
+          estimated_seconds: data.estimated_seconds,
+        });
+        toast.success(`Voice-note script ready${data.source === 'heuristic' ? ' (smart fallback)' : ''}`);
+      }
+    } catch {
+      toast.error('Failed to generate voice-note script');
+    } finally {
+      setGeneratingVoice(false);
+    }
+  };
+
+  const copyVoiceScript = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedVoice(true);
+    setTimeout(() => setCopiedVoice(false), 1800);
   };
 
   const availablePresets = PRESET_TAGS.filter(p => !tags.includes(p.label));
@@ -308,6 +338,51 @@ export default function LeadDrawer({ lead, onClose, onUpdate }: LeadDrawerProps)
             ) : (
               <p className="text-[12px] text-[#8C8C85]">
                 Score this lead against your ICP and generate a personalized <code className="font-mono">{'{{icebreaker}}'}</code> opening line.
+              </p>
+            )}
+          </div>
+
+          {/* 20s Voice-Note Script */}
+          <div className="px-6 py-4 border-b border-[#E4E4DF] shrink-0 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#141413]">
+                <Mic className="h-3.5 w-3.5 text-[#0B5CD5]" />
+                20s Voice-Note Script
+              </span>
+              <button
+                type="button"
+                onClick={() => void generateVoiceScript()}
+                disabled={generatingVoice}
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] bg-white border border-[#E4E4DF] text-[#141413] text-[11.5px] font-medium hover:bg-[#F9F9F7] disabled:opacity-50 cursor-pointer"
+              >
+                {generatingVoice ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mic className="h-3 w-3" />}
+                {lead.ai_voice_script ? 'Regenerate' : 'Generate'}
+              </button>
+            </div>
+            {lead.ai_voice_script ? (
+              <div className="rounded-[8px] border border-[#E4E4DF] bg-[#F9F9F7] p-3 space-y-2">
+                <p className="text-[12.5px] text-[#141413] leading-relaxed italic">
+                  &ldquo;{lead.ai_voice_script}&rdquo;
+                </p>
+                <div className="flex items-center justify-between pt-1.5 border-t border-[#E4E4DF]">
+                  <span className="text-[11px] text-[#8C8C85] tabular-nums">
+                    {voiceMeta
+                      ? `~${voiceMeta.estimated_seconds}s · ${voiceMeta.word_count} words`
+                      : `~${Math.max(5, Math.round(lead.ai_voice_script.trim().split(/\s+/).filter(Boolean).length / 2.4))}s read`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyVoiceScript(lead.ai_voice_script!)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#575752] hover:text-[#141413] cursor-pointer"
+                  >
+                    {copiedVoice ? <Check className="h-3 w-3 text-[#157F4B]" /> : <Copy className="h-3 w-3" />}
+                    {copiedVoice ? 'Copied' : 'Copy script'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[12px] text-[#8C8C85]">
+                Generate a natural 20-second spoken script to record and send in LinkedIn mobile DM.
               </p>
             )}
           </div>

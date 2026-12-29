@@ -1,4 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { loadUserAiContext } from '@/lib/ai/config';
+import { enrichWebhookPayloadWithAi, shouldSendWebhookForEvent } from '@/lib/ai/webhooks';
 
 export const WEBHOOK_EVENTS = [
   'lead.connected',
@@ -15,6 +17,8 @@ export interface WebhookRecord {
   secret: string;
   events: string[];
   is_active: boolean;
+  ai_enrich?: boolean | null;
+  warm_only?: boolean | null;
 }
 
 /** Generates a random webhook signing secret prefixed with whsec_ */
@@ -131,22 +135,47 @@ export async function dispatchWebhookEvent(
   data: Record<string, unknown>
 ): Promise<void> {
   try {
-    const { data: hooks, error } = await supabase
+    let { data: hooks, error } = await supabase
       .from('webhooks')
-      .select('id, url, secret, events, is_active')
+      .select('id, url, secret, events, is_active, ai_enrich, warm_only')
       .eq('user_id', userId)
       .eq('is_active', true);
+
+    if (error && (error as { code?: string }).code === '42703') {
+      const fallback = await supabase
+        .from('webhooks')
+        .select('id, url, secret, events, is_active')
+        .eq('user_id', userId)
+        .eq('is_active', true);
+      hooks = fallback.data;
+      error = fallback.error;
+    }
 
     if (error || !hooks?.length) return;
 
     const subscribed = (hooks as WebhookRecord[]).filter(
-      (h) => Array.isArray(h.events) && h.events.includes(event)
+      (h) =>
+        Array.isArray(h.events) &&
+        h.events.includes(event) &&
+        shouldSendWebhookForEvent(h, event, data)
     );
     if (!subscribed.length) return;
 
+    const needsEnrich = subscribed.some((h) => h.ai_enrich !== false);
+    let enrichedData = data;
+    if (needsEnrich) {
+      try {
+        const aiCtx = await loadUserAiContext(supabase, userId);
+        enrichedData = await enrichWebhookPayloadWithAi(event, data, aiCtx.runtimeConfig);
+      } catch {
+        enrichedData = data;
+      }
+    }
+
     await Promise.allSettled(
       subscribed.map(async (hook) => {
-        const result = await deliverWebhook(hook.url, hook.secret, event, data);
+        const payload = hook.ai_enrich !== false ? enrichedData : data;
+        const result = await deliverWebhook(hook.url, hook.secret, event, payload);
         await supabase
           .from('webhooks')
           .update({

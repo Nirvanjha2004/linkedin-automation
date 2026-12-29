@@ -9,7 +9,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import {
   User, CreditCard, Plug, Shield, Sparkles, Loader2,
   AlertTriangle, AlertCircle,
-  Plus, Trash2, Send, Copy, Check,
+  Plus, Trash2, Send, Copy, Check, KeyRound,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { UpgradeModal } from '@/components/billing/UpgradeModal';
@@ -532,8 +532,18 @@ interface WebhookItem {
   secret: string;
   events: string[];
   is_active: boolean;
+  ai_enrich?: boolean;
+  warm_only?: boolean;
   last_triggered_at?: string | null;
   last_status_code?: number | null;
+}
+
+interface McpKeyItem {
+  id: string;
+  name: string;
+  key_prefix: string;
+  last_used_at?: string | null;
+  created_at: string;
 }
 
 function IntegrationsSection() {
@@ -544,9 +554,20 @@ function IntegrationsSection() {
     'lead.connected',
     'lead.replied',
   ]);
+  const [aiEnrich, setAiEnrich] = useState(true);
+  const [warmOnly, setWarmOnly] = useState(false);
   const [creating, setCreating] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const [mcpKeys, setMcpKeys] = useState<McpKeyItem[]>([]);
+  const [loadingMcp, setLoadingMcp] = useState(true);
+  const [mcpMigrationRequired, setMcpMigrationRequired] = useState(false);
+  const [newKeyName, setNewKeyName] = useState('');
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const [copiedToken, setCopiedToken] = useState(false);
+  const [copiedConfig, setCopiedConfig] = useState(false);
 
   const loadWebhooks = useCallback(async () => {
     try {
@@ -559,7 +580,22 @@ function IntegrationsSection() {
     finally { setLoadingHooks(false); }
   }, []);
 
-  useEffect(() => { void loadWebhooks(); }, [loadWebhooks]);
+  const loadMcpKeys = useCallback(async () => {
+    try {
+      const res = await fetch('/api/ai/mcp-keys');
+      if (res.ok) {
+        const data = await res.json();
+        setMcpKeys(data.keys ?? []);
+        setMcpMigrationRequired(Boolean(data.migration_required));
+      }
+    } catch { /* ignore */ }
+    finally { setLoadingMcp(false); }
+  }, []);
+
+  useEffect(() => {
+    void loadWebhooks();
+    void loadMcpKeys();
+  }, [loadWebhooks, loadMcpKeys]);
 
   const toggleEvent = (ev: WebhookEventType) => {
     setSelectedEvents((prev) =>
@@ -575,7 +611,12 @@ function IntegrationsSection() {
       const res = await fetch('/api/webhooks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: newUrl.trim(), events: selectedEvents }),
+        body: JSON.stringify({
+          url: newUrl.trim(),
+          events: selectedEvents,
+          ai_enrich: aiEnrich,
+          warm_only: warmOnly,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -629,132 +670,329 @@ function IntegrationsSection() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-      <SettingsSection
-        title="Outbound Webhooks (Clay / Attio / Zapier / n8n)"
-        description="Receive signed HMAC-SHA256 JSON events when leads connect, reply, or receive messages"
-        className="xl:col-span-7"
-      >
-        <form onSubmit={addWebhook} className="space-y-3">
-          <div className="flex gap-2">
-            <input
-              type="url"
-              value={newUrl}
-              onChange={(e) => setNewUrl(e.target.value)}
-              placeholder="https://hooks.zapier.com/hooks/catch/..."
-              required
-              className={inputCls}
-            />
-            <Button type="submit" size="md" disabled={creating || !selectedEvents.length} className="shrink-0 h-10 px-4">
-              {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-              Add
-            </Button>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {WEBHOOK_EVENTS.map((ev) => {
-              const active = selectedEvents.includes(ev);
-              return (
-                <button
-                  key={ev}
-                  type="button"
-                  onClick={() => toggleEvent(ev)}
-                  className={cn(
-                    'px-2.5 py-1 rounded-full text-[12px] font-medium ring-1 ring-inset transition-colors cursor-pointer',
-                    active
-                      ? 'bg-[#EFF5FF] text-[#0B5CD5] ring-[#C9DCFD]'
-                      : 'bg-white text-[#575752] ring-[#E4E4DF] hover:bg-[#F9F9F7]'
-                  )}
-                >
-                  {ev}
-                </button>
-              );
-            })}
-          </div>
-        </form>
+  const createMcpKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingKey(true);
+    try {
+      const res = await fetch('/api/ai/mcp-keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newKeyName.trim() || 'Claude / ChatGPT Client' }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to create MCP key');
+        return;
+      }
+      setMcpKeys((prev) => [data.key, ...prev]);
+      setRevealedKey(data.plaintext);
+      setNewKeyName('');
+      setMcpMigrationRequired(false);
+      toast.success('MCP API key created — copy it now');
+    } catch {
+      toast.error('Failed to create MCP key');
+    } finally {
+      setCreatingKey(false);
+    }
+  };
 
-        {loadingHooks ? (
-          <div className="flex items-center justify-center py-6">
-            <Loader2 className="h-4 w-4 animate-spin text-[#8C8C85]" />
-          </div>
-        ) : webhooks.length === 0 ? (
-          <p className="text-[12.5px] text-[#8C8C85] pt-2">No webhook endpoints configured yet.</p>
-        ) : (
-          <div className="divide-y divide-[#EFEFEA] border border-[#E4E4DF] rounded-[8px] overflow-hidden">
-            {webhooks.map((hook) => (
-              <div key={hook.id} className="p-3.5 flex items-start justify-between gap-3 bg-white">
-                <div className="min-w-0 space-y-1.5">
-                  <p className="text-[12px] font-mono font-medium text-[#141413] truncate">{hook.url}</p>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {hook.events.map((ev) => (
-                      <span key={ev} className="px-2 py-0.5 rounded bg-[#F4F4F1] text-[10.5px] font-medium text-[#575752]">
-                        {ev}
-                      </span>
-                    ))}
-                    {hook.last_status_code !== null && hook.last_status_code !== undefined && (
-                      <span className={cn(
-                        'px-2 py-0.5 rounded text-[10.5px] font-medium',
-                        hook.last_status_code >= 200 && hook.last_status_code < 300
-                          ? 'bg-[#ECFDF3] text-[#157F4B]'
-                          : 'bg-[#FEF3F2] text-[#B42318]'
-                      )}>
-                        HTTP {hook.last_status_code || 'ERR'}
-                      </span>
+  const revokeMcpKey = async (id: string) => {
+    try {
+      const res = await fetch(`/api/ai/mcp-keys?id=${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        setMcpKeys((prev) => prev.filter((k) => k.id !== id));
+        toast.success('MCP key revoked');
+      }
+    } catch {
+      toast.error('Failed to revoke MCP key');
+    }
+  };
+
+  const mcpEndpoint =
+    typeof window !== 'undefined' ? `${window.location.origin}/api/mcp` : 'https://your-app.vercel.app/api/mcp';
+
+  const mcpConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        outreachiq: {
+          url: mcpEndpoint,
+          headers: {
+            Authorization: `Bearer ${revealedKey ?? 'oiq_YOUR_API_KEY'}`,
+          },
+        },
+      },
+    },
+    null,
+    2
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <SettingsSection
+          title="Outbound Webhooks (Clay / Attio / Zapier / n8n)"
+          description="Receive signed HMAC-SHA256 JSON events when leads connect, reply, or receive messages"
+          className="xl:col-span-7"
+        >
+          <form onSubmit={addWebhook} className="space-y-3">
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={newUrl}
+                onChange={(e) => setNewUrl(e.target.value)}
+                placeholder="https://hooks.zapier.com/hooks/catch/..."
+                required
+                className={inputCls}
+              />
+              <Button type="submit" size="md" disabled={creating || !selectedEvents.length} className="shrink-0 h-10 px-4">
+                {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                Add
+              </Button>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              {WEBHOOK_EVENTS.map((ev) => {
+                const active = selectedEvents.includes(ev);
+                return (
+                  <button
+                    key={ev}
+                    type="button"
+                    onClick={() => toggleEvent(ev)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-full text-[12px] font-medium ring-1 ring-inset transition-colors cursor-pointer',
+                      active
+                        ? 'bg-[#EFF5FF] text-[#0B5CD5] ring-[#C9DCFD]'
+                        : 'bg-white text-[#575752] ring-[#E4E4DF] hover:bg-[#F9F9F7]'
                     )}
+                  >
+                    {ev}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap gap-4 pt-1">
+              <label className="inline-flex items-center gap-2 text-[12.5px] text-[#575752] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={aiEnrich}
+                  onChange={(e) => setAiEnrich(e.target.checked)}
+                  className="rounded border-[#D4D4CE] text-[#0B5CD5] focus:ring-[#0B5CD5]"
+                />
+                <span>AI Summary Enrichment <span className="text-[#8C8C85]">(adds summary + next step)</span></span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-[12.5px] text-[#575752] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={warmOnly}
+                  onChange={(e) => setWarmOnly(e.target.checked)}
+                  className="rounded border-[#D4D4CE] text-[#0B5CD5] focus:ring-[#0B5CD5]"
+                />
+                <span>Warm / Interested Replies Only</span>
+              </label>
+            </div>
+          </form>
+
+          {loadingHooks ? (
+            <div className="flex items-center justify-center py-6">
+              <Loader2 className="h-4 w-4 animate-spin text-[#8C8C85]" />
+            </div>
+          ) : webhooks.length === 0 ? (
+            <p className="text-[12.5px] text-[#8C8C85] pt-2">No webhook endpoints configured yet.</p>
+          ) : (
+            <div className="divide-y divide-[#EFEFEA] border border-[#E4E4DF] rounded-[8px] overflow-hidden">
+              {webhooks.map((hook) => (
+                <div key={hook.id} className="p-3.5 flex items-start justify-between gap-3 bg-white">
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="text-[12px] font-mono font-medium text-[#141413] truncate">{hook.url}</p>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {hook.events.map((ev) => (
+                        <span key={ev} className="px-2 py-0.5 rounded bg-[#F4F4F1] text-[10.5px] font-medium text-[#575752]">
+                          {ev}
+                        </span>
+                      ))}
+                      {hook.ai_enrich !== false && (
+                        <span className="px-2 py-0.5 rounded bg-[#EFF5FF] text-[#0B5CD5] text-[10.5px] font-medium">
+                          AI Summary
+                        </span>
+                      )}
+                      {hook.warm_only && (
+                        <span className="px-2 py-0.5 rounded bg-[#FFFAEB] text-[#B54708] text-[10.5px] font-medium">
+                          Warm only
+                        </span>
+                      )}
+                      {hook.last_status_code !== null && hook.last_status_code !== undefined && (
+                        <span className={cn(
+                          'px-2 py-0.5 rounded text-[10.5px] font-medium',
+                          hook.last_status_code >= 200 && hook.last_status_code < 300
+                            ? 'bg-[#ECFDF3] text-[#157F4B]'
+                            : 'bg-[#FEF3F2] text-[#B42318]'
+                        )}>
+                          HTTP {hook.last_status_code || 'ERR'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => copySecret(hook.id, hook.secret)}
+                      className="p-1.5 text-[#787872] hover:text-[#141413] hover:bg-[#F4F4F1] rounded-[6px] cursor-pointer"
+                      title="Copy signing secret"
+                    >
+                      {copiedId === hook.id ? <Check className="h-3.5 w-3.5 text-[#157F4B]" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void testWebhook(hook.id)}
+                      disabled={testingId === hook.id}
+                      className="p-1.5 text-[#787872] hover:text-[#0B5CD5] hover:bg-[#EFF5FF] rounded-[6px] cursor-pointer"
+                      title="Send test ping"
+                    >
+                      {testingId === hook.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteWebhook(hook.id)}
+                      className="p-1.5 text-[#787872] hover:text-[#B42318] hover:bg-[#FEF3F2] rounded-[6px] cursor-pointer"
+                      title="Delete webhook"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => copySecret(hook.id, hook.secret)}
-                    className="p-1.5 text-[#787872] hover:text-[#141413] hover:bg-[#F4F4F1] rounded-[6px] cursor-pointer"
-                    title="Copy signing secret"
-                  >
-                    {copiedId === hook.id ? <Check className="h-3.5 w-3.5 text-[#157F4B]" /> : <Copy className="h-3.5 w-3.5" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void testWebhook(hook.id)}
-                    disabled={testingId === hook.id}
-                    className="p-1.5 text-[#787872] hover:text-[#0B5CD5] hover:bg-[#EFF5FF] rounded-[6px] cursor-pointer"
-                    title="Send test ping"
-                  >
-                    {testingId === hook.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void deleteWebhook(hook.id)}
-                    className="p-1.5 text-[#787872] hover:text-[#B42318] hover:bg-[#FEF3F2] rounded-[6px] cursor-pointer"
-                    title="Delete webhook"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+              ))}
+            </div>
+          )}
+        </SettingsSection>
+
+        <SettingsSection
+          title="Connected Platform Services"
+          description="Active infrastructure services powering your workspace"
+          className="xl:col-span-5"
+        >
+          <div className="divide-y divide-[#EFEFEA]">
+            {[
+              { name: 'LinkedIn Session Connector', status: 'Active' },
+              { name: 'Supabase Auth & Database',   status: 'Active' },
+              { name: 'Stripe Billing Engine',      status: 'Active' },
+              { name: 'MCP JSON-RPC Server',        status: 'Ready' },
+            ].map(({ name, status }) => (
+              <div key={name} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-2 w-2 rounded-full bg-[#157F4B] shrink-0" />
+                  <span className="text-[13.5px] text-[#141413]">{name}</span>
                 </div>
+                <Badge variant="success">{status}</Badge>
               </div>
             ))}
           </div>
-        )}
-      </SettingsSection>
+        </SettingsSection>
+      </div>
 
       <SettingsSection
-        title="Connected Platform Services"
-        description="Active infrastructure services powering your workspace"
-        className="xl:col-span-5"
+        title="Connect Claude / ChatGPT (MCP)"
+        description="Expose campaigns, lead search, unread replies, reply drafting, and ICP scoring over Model Context Protocol"
       >
-        <div className="divide-y divide-[#EFEFEA]">
-          {[
-            { name: 'LinkedIn Session Connector', status: 'Active' },
-            { name: 'Supabase Auth & Database',   status: 'Active' },
-            { name: 'Stripe Billing Engine',      status: 'Active' },
-          ].map(({ name, status }) => (
-            <div key={name} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
-              <div className="flex items-center gap-2.5">
-                <div className="h-2 w-2 rounded-full bg-[#157F4B] shrink-0" />
-                <span className="text-[13.5px] text-[#141413]">{name}</span>
-              </div>
-              <Badge variant="success">{status}</Badge>
+        {mcpMigrationRequired && (
+          <div className="flex items-start gap-2.5 p-3 rounded-[8px] bg-[#FFFAEB] border border-[#FEDF89] text-[12.5px] text-[#B54708]">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>Run <code className="font-mono">supabase/migrations/013_ai_features.sql</code> in Supabase to enable persistent MCP API keys.</span>
+          </div>
+        )}
+
+        <form onSubmit={createMcpKey} className="flex gap-2">
+          <input
+            type="text"
+            value={newKeyName}
+            onChange={(e) => setNewKeyName(e.target.value)}
+            placeholder="Client label (e.g. Claude Desktop)"
+            className={inputCls}
+          />
+          <Button type="submit" size="md" disabled={creatingKey} className="shrink-0 h-10 px-4">
+            {creatingKey ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+            Create Key
+          </Button>
+        </form>
+
+        {revealedKey && (
+          <div className="p-3.5 rounded-[8px] bg-[#ECFDF3] border border-[#ABEFC6] space-y-2">
+            <p className="text-[12px] font-semibold text-[#157F4B]">
+              Copy your new MCP API key now — it won&apos;t be shown again
+            </p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 text-[12px] font-mono bg-white border border-[#ABEFC6] rounded-[6px] px-2.5 py-1.5 text-[#141413] truncate">
+                {revealedKey}
+              </code>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard.writeText(revealedKey);
+                  setCopiedToken(true);
+                  setTimeout(() => setCopiedToken(false), 1800);
+                }}
+              >
+                {copiedToken ? <Check className="h-3.5 w-3.5 text-[#157F4B]" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedToken ? 'Copied' : 'Copy'}
+              </Button>
             </div>
-          ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 pt-1">
+          <div className="space-y-2">
+            <p className="text-[12.5px] font-semibold text-[#141413]">Active API Keys</p>
+            {loadingMcp ? (
+              <div className="flex items-center justify-center py-5">
+                <Loader2 className="h-4 w-4 animate-spin text-[#8C8C85]" />
+              </div>
+            ) : mcpKeys.length === 0 ? (
+              <p className="text-[12.5px] text-[#8C8C85] py-2">No MCP keys created yet.</p>
+            ) : (
+              <div className="divide-y divide-[#EFEFEA] border border-[#E4E4DF] rounded-[8px] overflow-hidden">
+                {mcpKeys.map((k) => (
+                  <div key={k.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white">
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-[#141413] truncate">{k.name}</p>
+                      <p className="text-[11.5px] font-mono text-[#8C8C85]">
+                        {k.key_prefix}
+                        {k.last_used_at ? ` · used ${new Date(k.last_used_at).toLocaleDateString()}` : ' · never used'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void revokeMcpKey(k.id)}
+                      className="p-1.5 text-[#787872] hover:text-[#B42318] hover:bg-[#FEF3F2] rounded-[6px] cursor-pointer"
+                      title="Revoke key"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-[12.5px] font-semibold text-[#141413]">MCP Client Config JSON</p>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(mcpConfigJson);
+                  setCopiedConfig(true);
+                  setTimeout(() => setCopiedConfig(false), 1800);
+                }}
+                className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0B5CD5] hover:underline cursor-pointer"
+              >
+                {copiedConfig ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                {copiedConfig ? 'Copied' : 'Copy JSON'}
+              </button>
+            </div>
+            <pre className="p-3 rounded-[8px] bg-[#F9F9F7] border border-[#E4E4DF] text-[11.5px] font-mono text-[#141413] overflow-x-auto leading-relaxed">
+              {mcpConfigJson}
+            </pre>
+          </div>
         </div>
       </SettingsSection>
     </div>
