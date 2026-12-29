@@ -285,6 +285,7 @@ async function findNextAction(
         .maybeSingle();
 
       if (pendingLead) {
+        const connectStep = campaign.message_templates?.steps?.find((s) => s.type === 'connection_request');
         return {
           type: 'connection_request',
           leadId: pendingLead.id,
@@ -293,6 +294,7 @@ async function findNextAction(
           payload: {
             linkedin_url: pendingLead.linkedin_url,
             message: campaign.message_templates?.connection_request ?? null,
+            variant_b_message: connectStep?.ab_enabled && connectStep?.variant_b_message ? connectStep.variant_b_message : null,
             lead: {
               first_name: pendingLead.first_name,
               last_name: pendingLead.last_name,
@@ -322,6 +324,8 @@ async function findNextAction(
       .maybeSingle();
 
     if (lead) {
+      const msgSteps = campaign.message_templates?.steps?.filter((s) => s.type === 'message') ?? [];
+      const firstMsgStep = msgSteps[0];
       return {
         type: 'send_message',
         leadId: lead.id,
@@ -331,6 +335,7 @@ async function findNextAction(
           linkedin_url: lead.linkedin_url,
           provider_id: lead.provider_id ?? undefined,
           template: campaign.message_templates.initial_message,
+          variant_b_message: firstMsgStep?.ab_enabled && firstMsgStep?.variant_b_message ? firstMsgStep.variant_b_message : null,
           lead: { first_name: lead.first_name, last_name: lead.last_name, full_name: lead.full_name, company: lead.company, title: lead.title, email: lead.email, custom_fields: lead.custom_fields },
         },
       };

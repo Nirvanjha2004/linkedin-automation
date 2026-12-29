@@ -18,9 +18,14 @@ const sequenceStepSchema = z.object({
   type: z.enum(['profile_view', 'connection_request', 'message', 'withdraw_invite']),
   delay_days: z.number().int().min(0).max(90),
   message: z.string().max(4000).optional(),
+  ab_enabled: z.boolean().optional(),
+  variant_b_message: z.string().max(4000).optional(),
 }).refine(
   (s) => s.type !== 'connection_request' || !s.message || s.message.length <= 300,
   { message: 'Connection request note cannot exceed 300 characters' }
+).refine(
+  (s) => s.type !== 'connection_request' || !s.variant_b_message || s.variant_b_message.length <= 300,
+  { message: 'Variant B connection request note cannot exceed 300 characters' }
 );
 
 const messageTemplatesSchema = z.object({

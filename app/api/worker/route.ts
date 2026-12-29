@@ -11,6 +11,7 @@ import {
 } from '@/lib/scheduler/safety';
 import { decryptSecret, encryptSecret } from '@/lib/crypto';
 import { dispatchWebhookEvent } from '@/lib/webhooks/dispatcher';
+import { pickAbVariant } from '@/lib/ai/copy';
 
 const MESSAGE_ACTION_TYPES = ['send_message', 'send_followup_1', 'send_followup_2'] as const;
 type MessageActionType = typeof MESSAGE_ACTION_TYPES[number];
@@ -115,7 +116,13 @@ export async function POST(request: NextRequest) {
         let errorMsg = '';
 
         if (action.type === 'connection_request') {
-          const rawNote = action.payload.message as string | null | undefined;
+          let rawNote = action.payload.message as string | null | undefined;
+          const variantB = action.payload.variant_b_message as string | null | undefined;
+          if (variantB) {
+            const chosen = await selectCampaignVariant(supabase, action.campaign_id);
+            if (chosen === 'B') rawNote = variantB;
+            await recordLeadVariant(supabase, action.lead_id, action.payload.lead?.custom_fields, chosen);
+          }
           const note =
             rawNote && action.payload.lead
               ? personalizeMessage(rawNote, action.payload.lead).trim().slice(0, 300)
@@ -169,13 +176,31 @@ export async function POST(request: NextRequest) {
         } else if (MESSAGE_ACTION_TYPES.includes(action.type as MessageActionType)) {
           // ── Message / follow-up actions ─────────────────────────────────────
           const msgType = action.type as MessageActionType;
-          const template = action.payload.template as string;
-          const leadData = action.payload.lead as Record<string, string | null | undefined>;
+          let template = action.payload.template as string;
+          const variantB = action.payload.variant_b_message as string | null | undefined;
+          const leadData = action.payload.lead as Record<string, unknown>;
+
+          if (variantB) {
+            const chosen = await selectCampaignVariant(supabase, action.campaign_id);
+            if (chosen === 'B') template = variantB;
+            await recordLeadVariant(supabase, action.lead_id, leadData?.custom_fields, chosen);
+          }
 
           if (!template) {
             errorMsg = `No template configured for ${msgType}`;
           } else {
-            const message = personalizeMessage(template, leadData).trim();
+            const message = personalizeMessage(
+              template,
+              leadData as {
+                first_name?: string | null;
+                last_name?: string | null;
+                full_name?: string | null;
+                company?: string | null;
+                title?: string | null;
+                email?: string | null;
+                custom_fields?: Record<string, string> | null;
+              }
+            ).trim();
 
             const { data: existingConversation } = await supabase
               .from('conversations')
@@ -460,4 +485,52 @@ async function enrichLead(supabase: any, leadId: string, profile: LeadProfileDat
 // Vercel Cron Jobs send GET requests — delegate to the POST handler
 export async function GET(request: NextRequest) {
   return POST(request);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function selectCampaignVariant(supabase: any, campaignId: string): Promise<'A' | 'B'> {
+  try {
+    const { data: rows } = await supabase
+      .from('leads')
+      .select('status, custom_fields')
+      .eq('campaign_id', campaignId);
+
+    let aSent = 0;
+    let aReplied = 0;
+    let bSent = 0;
+    let bReplied = 0;
+
+    for (const r of rows ?? []) {
+      const v = r.custom_fields?.ab_variant;
+      if (v === 'A') {
+        aSent++;
+        if (r.status === 'replied') aReplied++;
+      } else if (v === 'B') {
+        bSent++;
+        if (r.status === 'replied') bReplied++;
+      }
+    }
+
+    return pickAbVariant({ aSent, aReplied, bSent, bReplied });
+  } catch {
+    return 'A';
+  }
+}
+
+async function recordLeadVariant(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  leadId: string,
+  existingCustomFields: unknown,
+  variant: 'A' | 'B'
+) {
+  try {
+    const nextFields = {
+      ...(existingCustomFields && typeof existingCustomFields === 'object' ? existingCustomFields : {}),
+      ab_variant: variant,
+    };
+    await supabase.from('leads').update({ custom_fields: nextFields }).eq('id', leadId);
+  } catch {
+    // non-fatal
+  }
 }
